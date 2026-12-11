@@ -705,7 +705,7 @@ blackbox-exporter, and node_exporter images. It must be merged with the app comp
 and does not work standalone (`deploy/observability/docker-compose.observability.yml:1-16,29-70`).
 Prometheus scrapes app metrics, readiness through blackbox, and node_exporter,
 loads the alert file, and sends firing alerts to Alertmanager
-(`deploy/observability/prometheus.yml:1-61`).
+(`deploy/observability/prometheus.yml:1-62`).
 
 The application registers HTTP, database-pool, WebSocket, Redis, cache,
 idempotency, worker, audit, authz, presence, payment escalation, and billing
