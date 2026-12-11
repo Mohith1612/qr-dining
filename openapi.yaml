@@ -1918,7 +1918,7 @@ paths:
         participant and rotate their credential versions, clear presence, publish
         `SESSION_CLOSED`) and additionally cancels any payment still in flight, so
         nothing is stranded on a terminal session. Roles: manager, owner.
-        Branch-scoped off the session.
+        Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says. Branch-scoped off the session.
       tags: [Sessions]
       security:
         - StaffBearer: []
@@ -2643,6 +2643,8 @@ paths:
   /payments/{id}/settle:
     patch:
       summary: Staff-settle a manual payment
+      description: |
+        Roles: waiter, manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says. Branch-scoped off the payment.
       tags: [Payments]
       security:
         - StaffBearer: []
@@ -2674,7 +2676,8 @@ paths:
         the session's `payment_pending` freeze so the table can order again. Valid
         from `requested`, `provider_pending` and `requires_staff_confirmation` — the
         statuses the domain transition table permits moving to `cancelled`.
-        Roles: waiter, manager, owner. Branch-scoped off the payment.
+        Roles: waiter, manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
+        Branch-scoped off the payment.
         Publishes `PAYMENT_CANCELLED` to the session.
       tags: [Payments]
       security:
@@ -4428,6 +4431,8 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       summary: Create a promo (staff)
+      description: |
+        Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
       tags: [Promos]
       security:
         - StaffBearer: []
@@ -4474,6 +4479,8 @@ paths:
   /branches/{id}/promos/{promo_id}:
     patch:
       summary: Update a promo (staff)
+      description: |
+        Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
       tags: [Promos]
       security:
         - StaffBearer: []
@@ -4514,6 +4521,8 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
       summary: Deactivate (soft-delete) a promo (staff)
+      description: |
+        Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
       tags: [Promos]
       security:
         - StaffBearer: []
@@ -4534,6 +4543,8 @@ paths:
   /branches/{id}/promos/{promo_id}/activate:
     post:
       summary: Reactivate a promo (staff)
+      description: |
+        Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
       tags: [Promos]
       security:
         - StaffBearer: []
