@@ -2,8 +2,11 @@
 
 Last verified against code and configuration: 2026-09-13. These are concise
 decision paths for the single-host Docker Compose deployment defined in
-`deploy/vm/docker-compose.yml:21-114`. Shell procedures are **unverified in
-production** unless [RECOVERY.md](RECOVERY.md) says a rehearsal was executed.
+`deploy/vm/docker-compose.yml:21-118`. The recovery shell procedures below are
+**unrehearsed** unless [RECOVERY.md](RECOVERY.md) says a rehearsal was executed;
+checking a command against the code does not make it a drill. The one retained
+production execution record covers the deploy path only, see
+[First execution, 2026-09-20](OPERATIONS.md#first-execution-2026-09-20).
 The pilot stop clocks and paper fallback take precedence:
 [PILOT-ABORT-CRITERIA.md](PILOT-ABORT-CRITERIA.md).
 
@@ -14,7 +17,7 @@ Legacy command output may say “RUNBOOKS.md §8”; that pointer means
 
 1. Start the applicable pilot clock; do not turn a bounded incident into an
    open-ended debugging session. The alert file binds explicit signals to the
-   pilot criteria (`deploy/observability/prometheus-alerts.yml:287-368`).
+   pilot criteria (`deploy/observability/prometheus-alerts.yml:384-471`).
 2. Query `/health` and `/readyz`. Health proves only that the process responds;
    readiness pings both PostgreSQL and Redis and names either failed dependency
    in its JSON response (`backend/internal/handlers/health.go:21-55`). Both
@@ -27,16 +30,23 @@ Legacy command output may say “RUNBOOKS.md §8”; that pointer means
    [External uptime monitors](OPERATIONS.md#external-uptime-monitors).
 4. Record the deployed `IMAGE_TAG`, container state, first symptom, and first
    relevant metric before changing anything. The app image is selected by
-   `IMAGE_TAG` (`deploy/vm/docker-compose.yml:43-51`).
-5. Prefer a previous application image for deploy regressions. Never use schema
-   rollback; see [RECOVERY.md](RECOVERY.md).
+   `IMAGE_TAG` (`deploy/vm/docker-compose.yml:44-55`).
+5. For a deploy regression, `deploy/vm/deploy.sh --status` shows what is running,
+   `--rollback` restores the image the containers ran before the last deploy
+   (it refuses when that would cross a migration unless given
+   `--i-know-the-schema-moved`, `deploy/vm/deploy.sh:830-887`), and it holds the
+   tag it rolled away from so the agent does not redeploy it; `--holds` lists
+   held tags and `--clear-hold <tag>` releases one
+   (`deploy/vm/deploy.sh:745-780`). Pinning an older `IMAGE_TAG` by hand is the
+   fallback, not the normal path. Never use schema rollback; see
+   [RECOVERY.md](RECOVERY.md).
 
 ## Authentication or authorization denials
 
 Check which identity failed: guest bearer, staff bearer/cookie, or platform
 bearer. They use separate validators
 (`backend/internal/handlers/guest_auth.go:25-32`,
-`backend/internal/middleware/staff_auth.go:18-52`,
+`backend/internal/middleware/staff_auth.go:19-54`,
 `backend/internal/middleware/platform_auth.go:15-47`). Guest failures are labeled
 in `guest_token_validation_failed_total`; central role/scope failures use
 `authz_denied_total`, shadow bypass, and mismatch metrics
@@ -47,14 +57,23 @@ For staff role complaints, first record the environment's
 `AUTHZ_CENTRAL_POLICY_ENFORCE` value. Scope violations always deny; role denials
 are flag-gated (`backend/internal/handlers/authz.go:48-103`). The application
 default is false, while manual testing sets true
-(`backend/internal/config/config.go:253-263`,
+(`backend/internal/config/config.go:262`,
 `scripts/manual-testing-up.sh:62-75`). Do not flip the flag merely to clear an
 incident without checking the shadow mismatch metric and the affected action.
 
-If a staff member reports logging out but an old bearer still works, that is a
-known code gap: logout clears only the cookie
-(`backend/internal/handlers/staff.go:124-130`). PIN reset or deactivation revokes
-server-side sessions (`backend/internal/services/staff.go:336-395`).
+If a staff member reports logging out but an old bearer still works, logout is
+supposed to end that session: `POST /staff/logout` revokes the presented session's durable
+row, and a failed durable revoke returns 500
+(`backend/internal/handlers/staff.go:133-157`,
+`backend/internal/services/staff.go:293-310`). Check, in order: the response
+status of the logout call (a 500 means nothing was revoked); that the deployed
+image includes the logout fix; whether `AUTH_STAFF_SESSION_DB_REQUIRED` is
+`false` (strict is the default, `backend/internal/config/config.go:261`; with it
+off a missing database row is advisory and only Redis cleanup keeps the token
+dead); and Redis errors in the logs (`failed to delete staff token on logout`).
+Logout ends only the presented session, so the same person's other devices stay
+signed in. PIN reset or deactivation revokes all of a person's server-side
+sessions (`backend/internal/services/staff.go:365-452`).
 
 ## Redis outage
 
@@ -63,7 +82,7 @@ server-side sessions (`backend/internal/services/staff.go:336-395`).
 begins with Redis cache lookup (`backend/internal/services/staff.go:233-246`,
 `backend/internal/services/platform.go:208-220`); WebSocket fan-out and worker
 locks also depend on Redis (`backend/internal/websocket/hub.go:21-34,196-219`,
-`backend/internal/worker/worker.go:661-670`). Expect authentication, realtime,
+`backend/internal/worker/worker.go:745-755`). Expect authentication, realtime,
 rate-limited sensitive paths, presence, and background coordination to degrade.
 
 Unverified recovery command:
@@ -100,26 +119,38 @@ unverified containment action; it does not repair durable event data.
 ## iPhone guests see a broken page, Android guests do not
 
 If the guest app is reachable over plain `http://` — a LAN host, a reverse proxy
-with TLS switched off, or a QR batch that encoded `http://` — every Safari and
-iOS guest gets a blank or unstyled page while Chrome and Android guests are
-unaffected, because the app ships `upgrade-insecure-requests` whenever it
-believes it is behind TLS (`frontend/next.config.ts:46-82`) and WebKit honours
-that directive on any host, rewriting the app's own scripts and the guest
-WebSocket to `https`/`wss` against a port that speaks neither. Recognise it by
-the split: the table's iPhones fail and its Android phones work, and a Safari
-console shows TLS handshake errors on `/_next/static/*` rather than 404s. Before
-serving guests, `curl -sSD - -o /dev/null <guest-url>` and confirm the scheme is
-`https` and that `Content-Security-Policy` either omits `upgrade-insecure-requests`
-or the whole origin is genuinely on TLS; the paper fallback applies while it is
-not ([PILOT-ABORT-CRITERIA.md](PILOT-ABORT-CRITERIA.md)).
+with TLS switched off, or a QR batch that encoded `http://` — a build that
+assumed TLS can leave every Safari and iOS guest with a blank or unstyled page
+while Chrome and Android guests are unaffected. Such a build ships
+`upgrade-insecure-requests`, and WebKit honours that directive on any host,
+rewriting the app's own scripts and the guest WebSocket to `https`/`wss` against
+a port that speaks neither. Chromium exempts localhost, which hides the problem
+on Chrome.
+
+Since PR #16 the frontend decides at build time whether to send both
+`upgrade-insecure-requests` and `Strict-Transport-Security`. Both are emitted
+only when `NODE_ENV` is production, `ALLOW_LOCALHOST_BUILD` is not `true`,
+`NEXT_PUBLIC_ENV` is not `development`, and the API base URL does not start with
+`http://` (`frontend/next.config.ts:62-65`, `frontend/next.config.ts:81-98`).
+An HTTP local or CI build that sets one of those opt-outs therefore omits both
+headers. This is a build-time signal, not TLS detection: a build that looks like
+a real deployment but is served over plain HTTP still ships them and still
+breaks Safari. Recognise the failure by the split: the table's iPhones fail and
+its Android phones work, and a Safari console shows TLS handshake errors on
+`/_next/static/*` rather than 404s. Before serving guests,
+`curl -sSD - -o /dev/null <guest-url>` and confirm the scheme is `https` and that
+`Content-Security-Policy` either omits `upgrade-insecure-requests` or the whole
+origin is genuinely on TLS; the paper fallback applies while it is not
+([PILOT-ABORT-CRITERIA.md](PILOT-ABORT-CRITERIA.md)). Guests need real HTTPS in
+production regardless.
 
 ## Stuck payment
 
 A payment created by current initiation is
 `requires_staff_confirmation`, and the session is frozen in `payment_pending`
-(`backend/internal/services/payment.go:223-294,759-773`). The escalation worker is
+(`backend/internal/services/payment.go:229-300,765-779`). The escalation worker is
 alert-only and never settles or cancels money
-(`backend/internal/worker/worker.go:288-310`).
+(`backend/internal/worker/worker.go:289-312`).
 
 Use governed staff routes, never direct SQL:
 
@@ -130,7 +161,7 @@ Use governed staff routes, never direct SQL:
 All three are registered staff routes
 (`backend/internal/server/server.go:386-399`). Cancellation derives branch from
 the payment and records the reason
-(`backend/internal/services/payment.go:651-691`). Force-close derives branch from
+(`backend/internal/services/payment.go:657-697`). Force-close derives branch from
 the session, requires manager/owner plus a reason, closes first, and reports
 cancelled or stranded payment IDs
 (`backend/internal/handlers/session.go:141-236`,
@@ -138,18 +169,18 @@ cancelled or stranded payment IDs
 
 After settlement, require that the session closes only against a fresh bill
 snapshot and snapshot-scoped completed sum
-(`backend/internal/services/payment.go:814-885`). After cancellation, require the
+(`backend/internal/services/payment.go:820-891`). After cancellation, require the
 session to return to `active` only when no non-terminal payment remains
-(`backend/internal/services/payment.go:672-685`).
+(`backend/internal/services/payment.go:550-569,678-691`).
 
 ## Payment webhook rejection or replay
 
 The webhook is public and sensitive-rate-limited. Before parsing its JSON, the
 handler verifies the configured provider secret, timestamp tolerance, and HMAC;
-invalid verification returns 401 (`backend/internal/server/server.go:242-254`,
+invalid verification returns 401 (`backend/internal/server/server.go:251-254`,
 `backend/internal/handlers/payment.go:208-239`). A verified event is inserted by
 external event ID with conflict suppression; a repeated ID returns success
-without applying the payment again (`backend/internal/services/payment.go:464-477`,
+without applying the payment again (`backend/internal/services/payment.go:470-483`,
 `backend/sql/queries/payments.sql:70-80`).
 
 For a rejection storm, record provider, response status, timestamp skew, and
@@ -157,7 +188,7 @@ whether the secret exists before changing configuration. For a replay storm,
 inspect receipt rows and `idempotency_replays_total{scope="webhook"}`; do not
 delete receipts to make the traffic quiet. Current initiation does not create a
 provider-pending reference because every method enters staff confirmation
-(`backend/internal/services/payment.go:759-773`), so receiving a valid provider
+(`backend/internal/services/payment.go:765-779`), so receiving a valid provider
 settlement against a newly initiated payment is not an expected current path.
 
 ## Stale session or occupied table
@@ -166,12 +197,12 @@ The stale cleaner selects active sessions by latest durable participant activity
 not session age (`backend/sql/queries/workers.sql:3-14`). The reactivation pipeline
 moves an absent active session to `awaiting_reactivation`, skips any non-terminal
 payment, then abandons after the configured window when no payment is in flight
-(`backend/internal/worker/worker.go:432-508`). The table reconciler repairs
+(`backend/internal/worker/worker.go:516-592`). The table reconciler repairs
 session/table mismatches and records its action
-(`backend/internal/worker/worker.go:511-599`).
+(`backend/internal/worker/worker.go:595-614,647-683`).
 
 Check worker success/panic metrics and logs before intervening. Worker loops use
-distributed locks and panic isolation (`backend/internal/worker/worker.go:645-670`).
+distributed locks and panic isolation (`backend/internal/worker/worker.go:731-755`).
 If a real party needs the table reclaimed before workers resolve it, a manager or
 owner can use the audited force-close route
 (`backend/internal/handlers/session.go:141-236`).
@@ -220,7 +251,7 @@ procedure is **unverified**; it has not been rehearsed by the retained evidence.
 last-success timestamp only after a complete success
 (`backend/scripts/nightly-backup.sh:27-79,147-150`). `BackupFailed` watches status;
 `BackupTooOld` watches absence or 36-hour age
-(`deploy/observability/prometheus-alerts.yml:264-285`). Check the job log, provider
+(`deploy/observability/prometheus-alerts.yml:359-382`). Check the job log, provider
 configuration, object existence, manifest line, and stored-object checksum before
 calling the database protected. The selection and verification procedure is in
 [RECOVERY.md](RECOVERY.md).
@@ -231,7 +262,7 @@ The reconciliation worker compares collected completed payments with the latest
 authoritative snapshot and recomputes that snapshot from its source order IDs
 (`backend/sql/queries/payments.sql:123-258`). It never corrects financial state;
 it emits a gauge and immutable audit evidence
-(`backend/internal/worker/worker.go:132-177`). Follow the A1 clock in
+(`backend/internal/worker/worker.go:133-178`). Follow the A1 clock in
 [PILOT-ABORT-CRITERIA.md](PILOT-ABORT-CRITERIA.md); do not “fix” the row before the
 evidence and affected session are recorded.
 
