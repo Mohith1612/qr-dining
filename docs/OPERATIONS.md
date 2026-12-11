@@ -1165,6 +1165,8 @@ a lifecycle loop ran (`backend/internal/observability/metrics.go:53-57,215-229`)
 
 The `active_sessions_total` gauge counts non-terminal sessions (`active`, `payment_pending`, and `awaiting_reactivation`) across all tenants from the database. Each instance refreshes it at startup and every `SESSION_RECONCILE_INTERVAL` (5 minutes by default), outside the distributed lock; a count error logs `count non-terminal sessions` and leaves the last value in place (`backend/internal/worker/worker.go:602-622,766-787`, `backend/internal/repository/worker.go:210-216`, `backend/internal/config/config.go:246`).
 
+The WARN log `payment_pending settlement stalled` records escalation severity as `escalation_level` (`warn` or `critical`); the metric label and WebSocket payload retain `level` (`backend/internal/worker/worker.go:466-479`).
+
 Payment escalation is alert-only and points operators to staff settle/cancel or
 session force-close (`backend/internal/worker/worker.go:295-318`). Billing
 reconciliation is observation-only and writes only metrics/audit records

@@ -311,7 +311,7 @@ func (w *Worker) RunPaymentPendingEscalation(ctx context.Context, interval, warn
 				w.safeRun("payment_pending_escalation", func() {
 					tickCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 					defer cancel()
-					w.escalatePaymentPending(tickCtx, warnAfter, criticalAfter)
+					w.EscalatePaymentPending(tickCtx, warnAfter, criticalAfter)
 				})
 			})
 		}
@@ -442,7 +442,8 @@ func (w *Worker) ReapIdempotencyKeys(ctx context.Context, retention time.Duratio
 	}
 }
 
-func (w *Worker) escalatePaymentPending(ctx context.Context, warnAfter, criticalAfter time.Duration) {
+// EscalatePaymentPending runs one alert-only pass, exposed for integration tests.
+func (w *Worker) EscalatePaymentPending(ctx context.Context, warnAfter, criticalAfter time.Duration) {
 	now := time.Now().UTC()
 	stalled, err := w.queries.ListPaymentPendingStalled(ctx, now.Add(-warnAfter))
 	if err != nil {
@@ -469,7 +470,7 @@ func (w *Worker) escalatePaymentPending(ctx context.Context, warnAfter, critical
 			Str("session_id", s.SessionID.String()).
 			Int64("payment_id", s.PaymentID).
 			Int64("branch_id", s.BranchID).
-			Str("level", level).
+			Str("escalation_level", level).
 			Int64("age_seconds", ageSeconds).
 			Msg("payment_pending settlement stalled")
 
