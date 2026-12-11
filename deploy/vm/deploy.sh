@@ -969,9 +969,9 @@ schema: $(db_schema_version) — NOT rolled back, by design$( [[ "$ROLLBACK_CROS
             exit 0
         fi
 
-        if [[ "$MODE" == auto ]]; then freeze_gate; fi
-
         check_hold "$TAG"
+
+        if [[ "$MODE" == auto ]]; then freeze_gate; fi
 
         step "2/6  CI gate"
         assert_ci_green "$TARGET_SHA"

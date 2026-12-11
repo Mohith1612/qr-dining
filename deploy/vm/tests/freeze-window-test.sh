@@ -119,9 +119,15 @@ for args in "--sha $SHA" "--tag x" "--rollback" "--holds" "--clear-hold x" "--st
 done
 unset QRD_FREEZE_WINDOW QRD_NOW_HHMM
 
+echo "== held_tag_in_window"
+reset; HF="$SB/state/hold-sha-${SHA:0:7}"; echo "rolled back" > "$HF"
+QRD_FREEZE_WINDOW="$W" QRD_NOW_HHMM=12:00 run "$DEPLOY" --auto --dry-run
+ok "held tag in window reports HELD, not service hours" '[[ $RC == 0 && "$OUT" == *"HELD:"* && "$OUT" != *"service hours"* ]]'
+rm -f "$HF"
+
 echo "== malformed_* (AC5)"
-mal() { # name value
-    reset; QRD_FREEZE_WINDOW="$2" QRD_NOW_HHMM=16:00 run "$DEPLOY" --auto --dry-run
+mal() { # name value [time, default 16:00]
+    reset; QRD_FREEZE_WINDOW="$2" QRD_NOW_HHMM="${3:-16:00}" run "$DEPLOY" --auto --dry-run
     ok "malformed_$1 holds and says why" \
        '[[ $RC != 0 && "$OUT" == *"QRD_FREEZE_WINDOW="* && "$OUT" == *malformed* && "$OUT" != *"CI gate"* ]]'
 }
@@ -132,7 +138,7 @@ mal trailing_comma  '11:30-15:00,'
 mal leading_comma   ',11:30-15:00'
 mal double_comma    '11:30-15:00,,18:30-23:00'
 mal no_colon        '1130-1500'
-mal bad_with_good_in_window '11:30-15:00,99:00-99:30'
+mal bad_with_good_in_window '11:30-15:00,99:00-99:30' 12:00
 reset; QRD_FREEZE_WINDOW="$W" QRD_NOW_HHMM=ab:cd run "$DEPLOY" --auto --dry-run
 ok "malformed injected clock holds" '[[ $RC != 0 && "$OUT" != *"CI gate"* ]]'
 

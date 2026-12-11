@@ -438,8 +438,8 @@ QRD_FREEZE_WINDOW=11:30-15:00,18:30-23:00
   `--status` ignore it, so a hotfix is `deploy.sh --sha <sha>`.
 - Inside a range, a tick that finds a new commit logs `held, in service hours`, exits 0
   and changes nothing (`deploy/vm/deploy.sh:550` `freeze_gate`, called from
-  `deploy/vm/deploy.sh:972`). It runs after "already deployed", so an idle tick is silent,
-  and before the CI gate and the pull.
+  `deploy/vm/deploy.sh:974`). It runs after "already deployed" and after the hold check, so an
+  idle tick is silent and a rolled-back tag still reports its hold, and before the CI gate and the pull.
 - One Telegram report per range, under the same dedupe as [Reporting](#reporting-and-why-it-repeats-slowly):
   a window longer than `QRD_NOTIFY_REPEAT_SECONDS` (6h) re-reports once per 6h, and a
   successful deploy clears the marker.
@@ -458,6 +458,9 @@ QRD_FREEZE_WINDOW=11:30-15:00,18:30-23:00
 /opt/qr-dining/repo/deploy/vm/deploy.sh --auto --dry-run
 
 # What the freeze would do at noon (QRD_NOW_HHMM replaces the clock; for tests and checks).
+# It shows the hold only while a new commit is waiting on origin/main; on an up-to-date VM
+# it prints "already deployed" before the gate. Then confirm the value with
+# grep QRD_FREEZE_WINDOW /opt/qr-dining/deploy.env and re-run when the next commit waits.
 QRD_NOW_HHMM=12:00 /opt/qr-dining/repo/deploy/vm/deploy.sh --auto --dry-run
 
 # A specific merged commit, or an operator-supplied tag (drills, hotfix images).
