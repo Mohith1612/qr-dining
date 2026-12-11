@@ -116,16 +116,18 @@ gap, the snapshot marks itself authoritative so the client replaces local state
 (`backend/internal/services/session.go:759-779`). A restart of `app` is an
 unverified containment action; it does not repair durable event data.
 
-## iPhone guests see a broken page, Android guests do not
+## iPhone guests see a broken page
 
 If the guest app is reachable over plain `http://` — a LAN host, a reverse proxy
 with TLS switched off, or a QR batch that encoded `http://` — a build that
-assumed TLS can leave every Safari and iOS guest with a blank or unstyled page
-while Chrome and Android guests are unaffected. Such a build ships
-`upgrade-insecure-requests`, and WebKit honours that directive on any host,
-rewriting the app's own scripts and the guest WebSocket to `https`/`wss` against
-a port that speaks neither. Chromium exempts localhost, which hides the problem
-on Chrome.
+assumed TLS can leave every Safari and iOS guest with a blank or unstyled page.
+Such a build ships `upgrade-insecure-requests`, and WebKit honours that
+directive on any host, rewriting the app's own scripts and the guest WebSocket
+to `https`/`wss` against a port that speaks neither. The iPhone-only split is
+reliable only on localhost (local and e2e stacks), because Chromium exempts
+localhost from the directive. On a LAN or proxy host expect Chrome and Android
+to be affected too, so do not treat working Android phones as proof the origin
+is fine.
 
 Since PR #16 the frontend decides at build time whether to send both
 `upgrade-insecure-requests` and `Strict-Transport-Security`. Both are emitted
@@ -135,9 +137,10 @@ only when `NODE_ENV` is production, `ALLOW_LOCALHOST_BUILD` is not `true`,
 An HTTP local or CI build that sets one of those opt-outs therefore omits both
 headers. This is a build-time signal, not TLS detection: a build that looks like
 a real deployment but is served over plain HTTP still ships them and still
-breaks Safari. Recognise the failure by the split: the table's iPhones fail and
-its Android phones work, and a Safari console shows TLS handshake errors on
-`/_next/static/*` rather than 404s. Before serving guests,
+breaks Safari. Recognise the failure by a Safari console that shows TLS handshake
+errors on `/_next/static/*` rather than 404s; on localhost the table's iPhones
+fail while its Android phones work, but off localhost Android guests can fail
+as well. Before serving guests,
 `curl -sSD - -o /dev/null <guest-url>` and confirm the scheme is `https` and that
 `Content-Security-Policy` either omits `upgrade-insecure-requests` or the whole
 origin is genuinely on TLS; the paper fallback applies while it is not
