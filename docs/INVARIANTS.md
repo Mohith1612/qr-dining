@@ -109,9 +109,26 @@ so it has no effect on this behavior (`backend/internal/handlers/payment.go:152-
 the frozen session. Holds.** The route is registered
 (`backend/internal/server/server.go:386-399`); authorization checks the payment's
 branch and roles before calling the service
-(`backend/internal/handlers/payment.go:369-430`). The service applies the payment
+(`backend/internal/handlers/payment.go:336-422`). The service applies the payment
 transition table, tries to release `payment_pending`, publishes the result, and
 records the reason (`backend/internal/services/payment.go:639-691`).
+
+**P7 — money handlers refuse the roles the central policy refuses, whatever
+`AUTHZ_CENTRAL_POLICY_ENFORCE` says. Holds.** Staff payment settle, staff payment
+cancel, session force-close, and the four promo writes call `requireAuthorized`
+(`backend/internal/handlers/payment.go:293`,
+`backend/internal/handlers/payment.go:381`,
+`backend/internal/handlers/session.go:200`,
+`backend/internal/handlers/promo.go:223,334,359,383`), and a role denial on those actions is
+enforced even with the flag off (`backend/internal/authz/policy.go:28-36,104-107`,
+`backend/internal/handlers/authz.go:61`). A kitchen login therefore gets 403 and
+an `authz.denied` row with result `denied`, and no payment changes. The allowed
+roles are read from the policy table, not repeated per handler. Branch settings
+check owner or manager inline (`backend/internal/handlers/branches.go:131-134`).
+The loyalty ledger checks its own roles
+(`backend/internal/handlers/loyalty.go:47-54`). Pinned by
+`TestMoneyHandlers_RoleMatrixMatchesPolicy`
+(`backend/internal/handlers/money_role_enforcement_integration_test.go:394`).
 
 ## Session lifecycle
 

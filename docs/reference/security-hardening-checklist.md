@@ -20,7 +20,7 @@ relevant test.
   sessions, Redis caching, logout revocation, and an MFA challenge when active
   (`backend/internal/services/platform.go:22-30,41-55,82-142,180-265`).
 - [x] Tenant scope violations are enforced regardless of the central-role flag
-  (`backend/internal/handlers/authz.go:48-103`).
+  (`backend/internal/handlers/authz.go:48-106`).
 - [~] Central role-policy enforcement is environment-dependent: code default false,
   manual-testing true (`backend/internal/config/config.go:253-263`,
   `scripts/manual-testing-up.sh:62-75`). Verify the deployed environment; do not
