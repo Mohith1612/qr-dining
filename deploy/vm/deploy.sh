@@ -59,6 +59,7 @@
 #   deploy.sh --clear-hold <tag>  let a rolled-back tag be deployed again
 #   deploy.sh --status            print what is running and exit
 #   deploy.sh --dry-run           with any of the above: decide, report, change nothing
+#   QRD_FREEZE_WINDOW=HH:MM-HH:MM[,...]  --auto holds inside these local-time ranges
 #
 set -Eeuo pipefail
 
@@ -120,6 +121,10 @@ TELEGRAM_CHAT_ID="${QRD_TELEGRAM_CHAT_ID:-5488346548}"
 # 1h and for a ticket 12h, chosen so the channel does not get muted; a deploy
 # that is waiting on a human is closer to the latter.
 NOTIFY_REPEAT_SECONDS="${QRD_NOTIFY_REPEAT_SECONDS:-21600}"  # 6h
+
+# Opt-in service-hours freeze for --auto: comma-separated HH:MM-HH:MM ranges in
+# the VM's local time. Empty or unset means off. See freeze_gate.
+FREEZE_WINDOW="${QRD_FREEZE_WINDOW:-}"
 
 COMPOSE_FILES=(
     -f "$REPO_DIR/deploy/vm/docker-compose.yml"
@@ -522,6 +527,65 @@ again anyway:
 }
 
 # ---------------------------------------------------------------------------
+# Service-hours freeze (--auto only).
+#
+# hhmm_to_min HH:MM [allow24]: print minutes since midnight, return 1 if the
+# value is not a clock time. 24:00 is accepted only as a range end.
+hhmm_to_min() {
+    local v="$1" allow24="${2:-}" h m
+    if [[ "$v" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]]; then
+        h="${BASH_REMATCH[1]}"; m="${BASH_REMATCH[2]}"
+        echo $(( 10#$h * 60 + 10#$m ))
+    elif [[ -n "$allow24" && "$v" == "24:00" ]]; then
+        echo 1440
+    else
+        return 1
+    fi
+}
+
+# Hold the automatic path inside QRD_FREEZE_WINDOW. Ranges are half-open
+# (start <= now < end) so the first tick at the end of a range proceeds. A value
+# that cannot be read holds (die) rather than deploys. Must be called from the
+# main shell, never from inside $( ), because die exits.
+freeze_gate() {
+    [[ -n "$FREEZE_WINDOW" ]] || return 0
+    local spec="${FREEZE_WINDOW// /}" el start end s e nowm range=""
+    local -a els ranges=()
+    local bad=""
+    if [[ -z "$spec" || "$spec" == ,* || "$spec" == *, || "$spec" == *,,* ]]; then
+        bad="empty element"
+    else
+        IFS=, read -ra els <<<"$spec"
+        for el in "${els[@]}"; do
+            if [[ ! "$el" =~ ^[^-]+-[^-]+$ ]]; then bad="$el: not HH:MM-HH:MM"; break; fi
+            start="${el%-*}"; end="${el#*-}"
+            s="" e=""
+            s="$(hhmm_to_min "$start")" || { bad="$el: '$start' is not a time (HH:MM, 00:00-23:59)"; break; }
+            e="$(hhmm_to_min "$end" allow24)" || { bad="$el: '$end' is not a time (HH:MM, 00:00-24:00)"; break; }
+            if (( s >= e )); then bad="$el: reversed or crosses midnight: split it into two ranges"; break; fi
+            ranges+=("$s $e $el")
+        done
+    fi
+    if [[ -n "$bad" ]]; then
+        die "QRD_FREEZE_WINDOW='$FREEZE_WINDOW' is malformed: $bad. --auto will not deploy until it is fixed in $PROJECT_DIR/deploy.env; --sha, --tag and --rollback are unaffected."
+    fi
+    local nowraw="${QRD_NOW_HHMM:-$(date +%H:%M)}"
+    nowm="$(hhmm_to_min "$nowraw")" || die "QRD_NOW_HHMM='$nowraw' is not HH:MM"
+    for range in "${ranges[@]}"; do
+        read -r s e range <<<"$range"
+        if (( nowm >= s && nowm < e )); then
+            log "held, in service hours: local time $nowraw is inside $range (QRD_FREEZE_WINDOW); $TAG will deploy after the window"
+            notify_once "freeze-$range" "⏸" "qr-dining deploy held: service hours" \
+"$TAG is waiting: local time $nowraw is inside the service-hours window $range (QRD_FREEZE_WINDOW).
+It deploys on the first tick after the window. To deploy now anyway:
+  $REPO_DIR/deploy/vm/deploy.sh --sha $TARGET_SHA"
+            exit 0
+        fi
+    done
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # Health gate.
 #
 # /readyz returns {"checks":{"postgres":"ok","redis":"ok"},"status":"ready"}.
@@ -748,7 +812,7 @@ while (( $# )); do
         --i-know-the-schema-moved) ROLLBACK_FORCED=1 ;;
         --status)   MODE=status ;;
         --dry-run)  DRY_RUN=1 ;;
-        -h|--help)  sed -n '2,60p' "$0"; exit 0 ;;
+        -h|--help)  sed -n '2,62p' "$0"; exit 0 ;;
         *)          echo "unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
@@ -906,6 +970,8 @@ schema: $(db_schema_version) — NOT rolled back, by design$( [[ "$ROLLBACK_CROS
         fi
 
         check_hold "$TAG"
+
+        if [[ "$MODE" == auto ]]; then freeze_gate; fi
 
         step "2/6  CI gate"
         assert_ci_green "$TARGET_SHA"

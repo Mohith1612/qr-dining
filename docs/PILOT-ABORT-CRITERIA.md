@@ -160,7 +160,7 @@ exist for this (added 2026-09-12) and the procedure is regression-tested, but it
 procedure you should perform at most once. Sixty minutes is roughly what it takes when done
 carefully by someone who has read it before.
 
-*Prevention beats recovery here:* see §7, "No deploys during service hours."
+*Prevention beats recovery here:* see §5, "No deploys during service hours."
 
 ### A7 — Audit integrity loss
 
@@ -317,6 +317,9 @@ Try in order. Stop at the first one that works.
 and watch `/readyz` and the gate metrics through one synthetic guest journey before the doors
 open. Every path from #5 down exists because a deploy went wrong at the worst time. A deploy
 window costs one morning; a mid-service migration failure costs a service and possibly the pilot.
+For the automatic path this is enforced, not only a rule: set `QRD_FREEZE_WINDOW` in deploy.env
+([OPERATIONS.md, Service-hours freeze](OPERATIONS.md#service-hours-freeze), `deploy/vm/deploy.sh:550`).
+Manual `--sha`/`--tag`/`--rollback` are never blocked.
 
 ---
 
@@ -420,6 +423,7 @@ Nothing in this document works if these are not true. Check them, do not assume 
 - [ ] `backend/scripts/tests/backup-restore-test.sh` passes on the deployment host — it is the
       cheapest proof that the backup and restore path still behaves as this document assumes.
 - [ ] **The rollback target tag is known**, and whether it spans a migration is known.
+- [ ] `QRD_FREEZE_WINDOW` is set to service hours, and `grep QRD_FREEZE_WINDOW /opt/qr-dining/deploy.env` shows it. `QRD_NOW_HHMM=<a service time> deploy.sh --auto --dry-run` says held only while a new commit is waiting (otherwise it prints "already deployed"); re-run it when the next commit is waiting.
 - [ ] The restaurant manager knows they can call FALLBACK unilaterally, and how.
 - [ ] The kitchen has a paper ticket process and has used it once in a dry run.
 - [ ] Staff have practised: force-close a session, cancel a payment, read a bill total from the

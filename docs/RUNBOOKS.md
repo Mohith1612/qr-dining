@@ -34,10 +34,10 @@ Legacy command output may say “RUNBOOKS.md §8”; that pointer means
 5. For a deploy regression, `deploy/vm/deploy.sh --status` shows what is running,
    `--rollback` restores the image the containers ran before the last deploy
    (it refuses when that would cross a migration unless given
-   `--i-know-the-schema-moved`, `deploy/vm/deploy.sh:830-887`), and it holds the
+   `--i-know-the-schema-moved`, `deploy/vm/deploy.sh:894-951`), and it holds the
    tag it rolled away from so the agent does not redeploy it; `--holds` lists
    held tags and `--clear-hold <tag>` releases one
-   (`deploy/vm/deploy.sh:745-780`). Pinning an older `IMAGE_TAG` by hand is the
+   (`deploy/vm/deploy.sh:809-844`). Pinning an older `IMAGE_TAG` by hand is the
    fallback, not the normal path. Never use schema rollback; see
    [RECOVERY.md](RECOVERY.md).
 

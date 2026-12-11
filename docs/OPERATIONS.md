@@ -86,7 +86,7 @@ of the VM.
 
 `deploy/vm/deploy.sh --rollback` restores the image the containers ran before the
 last deploy, on both instances (`restore_image` submits both services together, then
-health-checks each, `deploy/vm/deploy.sh:699-716`; it is not a rolling restart).
+health-checks each, `deploy/vm/deploy.sh:763-780`; it is not a rolling restart).
 By hand: restore the
 previous `IMAGE_REPO`/`IMAGE_TAG` in `.env`, pull, and recreate each instance in
 turn; the compose image reference is tag-controlled
@@ -135,7 +135,8 @@ nothing about any of this. The Telegram report is what pays for that.
 
 ```
 1  Resolve target      fetch origin/main; refuse if the checkout is not on main,
-                       is dirty, or has commits origin does not
+                       is dirty, or has commits origin does not; with
+                       QRD_FREEZE_WINDOW, hold inside service hours
 2  CI gate             GitHub check-runs for that SHA must all be green
 3  Pull image          ghcr.io/mohith1612/qr-dining:sha-<short>
 4  Migration pre-flight  STOP if anything is pending and unapproved
@@ -146,8 +147,8 @@ nothing about any of this. The Telegram report is what pays for that.
 
 Steps 1–4 change no running service and no application configuration; step 5 is
 the first to do so. They are not write-free: the script creates its state
-directory (`deploy/vm/deploy.sh:758`), fetches `origin` (`deploy/vm/deploy.sh:890`)
-and pulls the image (`deploy/vm/deploy.sh:914`).
+directory (`deploy/vm/deploy.sh:822`), fetches `origin` (`deploy/vm/deploy.sh:954`)
+and pulls the image (`deploy/vm/deploy.sh:980`).
 
 ### Step 2: why a CI gate exists at all, given branch protection
 
@@ -416,6 +417,37 @@ decide the build was fine after all and the gate was wrong.
 An `--tag` deploy deliberately ignores holds: an operator typing a tag is an
 explicit act, and that path already skips the CI gate for the same reason.
 
+### Service-hours freeze
+
+`deploy.sh --auto` can be told not to deploy during service hours. It is opt-in:
+set `QRD_FREEZE_WINDOW` in `/opt/qr-dining/deploy.env`; unset or empty leaves
+today's behaviour exactly. The reason is the canary exposure below (a recreated
+instance serves real traffic while it is being judged) and the pilot rule that
+nothing deploys during service (`PILOT-ABORT-CRITERIA.md` §5).
+
+```bash
+QRD_FREEZE_WINDOW=11:30-15:00,18:30-23:00
+```
+
+- Comma-separated `HH:MM-HH:MM` ranges in the VM's **local** time (check with `date`;
+  cron's own TZ is irrelevant). Spaces are ignored.
+- Ranges are half-open: `11:30` is inside, `15:00` is not, so the first tick at `15:00`
+  deploys. `24:00` is allowed as an end. A range may not cross midnight; write
+  `23:00-24:00,00:00-06:00`.
+- Only `--auto` is gated. `--sha`, `--tag`, `--rollback`, `--holds`, `--clear-hold` and
+  `--status` ignore it, so a hotfix is `deploy.sh --sha <sha>`.
+- Inside a range, a tick that finds a new commit logs `held, in service hours`, exits 0
+  and changes nothing (`deploy/vm/deploy.sh:550` `freeze_gate`, called from
+  `deploy/vm/deploy.sh:974`). It runs after "already deployed" and after the hold check, so an
+  idle tick is silent and a rolled-back tag still reports its hold, and before the CI gate and the pull.
+- One Telegram report per range, under the same dedupe as [Reporting](#reporting-and-why-it-repeats-slowly):
+  a window longer than `QRD_NOTIFY_REPEAT_SECONDS` (6h) re-reports once per 6h, and a
+  successful deploy clears the marker.
+- **Fail-safe.** A value that cannot be read (bad time, reversed range, a range crossing
+  midnight, an empty element such as a trailing comma) makes `--auto` die with
+  `QRD_FREEZE_WINDOW='...' is malformed: ...` and deploy nothing, reported once. It is
+  reported only when a new commit is waiting, since the gate runs after "already deployed".
+
 ### Operating it
 
 ```bash
@@ -424,6 +456,12 @@ explicit act, and that path already skips the CI gate for the same reason.
 
 # Decide and report without changing anything.
 /opt/qr-dining/repo/deploy/vm/deploy.sh --auto --dry-run
+
+# What the freeze would do at noon (QRD_NOW_HHMM replaces the clock; for tests and checks).
+# It shows the hold only while a new commit is waiting on origin/main; on an up-to-date VM
+# it prints "already deployed" before the gate. Then confirm the value with
+# grep QRD_FREEZE_WINDOW /opt/qr-dining/deploy.env and re-run when the next commit waits.
+QRD_NOW_HHMM=12:00 /opt/qr-dining/repo/deploy/vm/deploy.sh --auto --dry-run
 
 # A specific merged commit, or an operator-supplied tag (drills, hotfix images).
 /opt/qr-dining/repo/deploy/vm/deploy.sh --sha <sha>
@@ -501,7 +539,8 @@ The fix is to drain the instance from `split_clients` before recreating it and
 restore it after the gate passes. The variable-based `proxy_pass` makes that
 possible — a drain file included into the map would do it — but it is not
 implemented, so the exposure above is what happens today. Prefer deploying
-outside service hours until it is.
+outside service hours until it is — set `QRD_FREEZE_WINDOW` (Service-hours freeze, above)
+to make the automatic path do so.
 
 ### What this deploy path cannot do
 
