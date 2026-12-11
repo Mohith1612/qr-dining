@@ -5,8 +5,13 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -397,8 +402,11 @@ func TestMoneyHandlers_RoleMatrixMatchesPolicy(t *testing.T) {
 	branches := NewBranchHandler(f.repos, nil, nil, f.auditW)
 
 	type row struct {
-		name   string
-		action authz.Action
+		name string
+		// handler is the Receiver.Method this row exercises; every call site that
+		// passes a role-enforced action to requireAuthorized must have a row.
+		handler string
+		action  authz.Action
 		// invoke runs the handler as sess and returns the recorder plus the audit
 		// resource id of the denial row.
 		invoke func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string)
@@ -410,19 +418,19 @@ func TestMoneyHandlers_RoleMatrixMatchesPolicy(t *testing.T) {
 	}
 	promoRes := func(*testing.T) authz.Resource { return authz.PromoResource(0, f.a.branchID, f.a.orgID) }
 	rows := []row{
-		{"settle", authz.ActionPaymentSettleStaff,
+		{"settle", "PaymentHandler.Settle", authz.ActionPaymentSettleStaff,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				_, _, p := f.freezeSession(t, f.a, sqlc.PaymentStatusRequiresStaffConfirmation)
 				return settlePayment(t, f.paymentHandler(false), sess, p.ID), strconv.FormatInt(p.ID, 10)
 			},
 			func(*testing.T) authz.Resource { return f.a.resource("1") }, true},
-		{"cancel", authz.ActionPaymentCancelStaff,
+		{"cancel", "PaymentHandler.Cancel", authz.ActionPaymentCancelStaff,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				_, _, p := f.freezeSession(t, f.a, sqlc.PaymentStatusRequiresStaffConfirmation)
 				return cancelPayment(t, f.paymentHandler(false), sess, p.ID, `{"reason":"matrix"}`), strconv.FormatInt(p.ID, 10)
 			},
 			func(*testing.T) authz.Resource { return f.a.resource("1") }, true},
-		{"force-close", authz.ActionSessionForceClose,
+		{"force-close", "SessionHandler.ForceClose", authz.ActionSessionForceClose,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				s, _ := f.openSession(t, f.a)
 				return forceClose(t, f.sessionHandler(false), sess, s.Session.ID, `{"reason":"matrix"}`), s.Session.ID.String()
@@ -430,27 +438,27 @@ func TestMoneyHandlers_RoleMatrixMatchesPolicy(t *testing.T) {
 			func(*testing.T) authz.Resource {
 				return authz.Resource{Type: authz.ResourceTypeSession, ID: "x", Scope: authz.Scope{OrganizationID: f.a.orgID, BranchID: f.a.branchID}}
 			}, true},
-		{"promo-create", authz.ActionPromoCreate,
+		{"promo-create", "PromoHandler.CreatePromo", authz.ActionPromoCreate,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				code := "MTX" + strings.ToUpper(uuid.NewString()[:8])
 				return call(t, sess, http.MethodPost, "/branches/x/promos", idParam(f.a.branchID), promoBody(code, 5), f.promoHandler(false).CreatePromo), "0"
 			}, promoRes, true},
-		{"promo-update", authz.ActionPromoCreate,
+		{"promo-update", "PromoHandler.UpdatePromo", authz.ActionPromoCreate,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				p := f.seedPromo(t, f.a, true)
 				return call(t, sess, http.MethodPatch, "/branches/x/promos/y", promoParams(f.a.branchID, p.ID), promoBody(p.Code, 5), f.promoHandler(false).UpdatePromo), strconv.FormatInt(p.ID, 10)
 			}, promoRes, true},
-		{"promo-deactivate", authz.ActionPromoDeactivate,
+		{"promo-deactivate", "PromoHandler.DeactivatePromo", authz.ActionPromoDeactivate,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				p := f.seedPromo(t, f.a, true)
 				return call(t, sess, http.MethodDelete, "/branches/x/promos/y", promoParams(f.a.branchID, p.ID), "", f.promoHandler(false).DeactivatePromo), strconv.FormatInt(p.ID, 10)
 			}, promoRes, true},
-		{"promo-activate", authz.ActionPromoDeactivate,
+		{"promo-activate", "PromoHandler.ActivatePromo", authz.ActionPromoDeactivate,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				p := f.seedPromo(t, f.a, false)
 				return call(t, sess, http.MethodPost, "/branches/x/promos/y/activate", promoParams(f.a.branchID, p.ID), "", f.promoHandler(false).ActivatePromo), strconv.FormatInt(p.ID, 10)
 			}, promoRes, true},
-		{"branch-settings", authz.ActionBranchUpdateSettings,
+		{"branch-settings", "BranchHandler.UpdateBranch", authz.ActionBranchUpdateSettings,
 			func(t *testing.T, sess services.StaffSession) (*httptest.ResponseRecorder, string) {
 				return call(t, sess, http.MethodPatch, "/branches/x", idParam(f.a.branchID), `{"tax_rate":0.05}`, branches.UpdateBranch), ""
 			},
@@ -460,8 +468,10 @@ func TestMoneyHandlers_RoleMatrixMatchesPolicy(t *testing.T) {
 	}
 
 	covered := map[authz.Action]bool{}
+	coveredHandlers := map[string]bool{}
 	for _, r := range rows {
 		covered[r.action] = true
+		coveredHandlers[r.handler] = true
 		for _, role := range allStaffRoles {
 			t.Run(r.name+"/"+string(role), func(t *testing.T) {
 				want := policyAllows(f.a, role, r.action, r.resource(t))
@@ -487,4 +497,111 @@ func TestMoneyHandlers_RoleMatrixMatchesPolicy(t *testing.T) {
 			t.Errorf("action %s is role-enforced regardless of the flag but no handler row exercises it", action)
 		}
 	}
+	for _, site := range roleEnforcedCallSites(t) {
+		if !coveredHandlers[site] {
+			t.Errorf("%s calls requireAuthorized with a role-enforced action but the matrix has no row for it; add one", site)
+		}
+	}
+}
+
+// roleEnforcedCallSites parses the non-test sources of this package and returns the
+// Receiver.Method of every function that passes a role-enforced authz action
+// (authz.RoleEnforcedActions) to requireAuthorized. Action identifiers are resolved
+// to their string values from the authz package's own constants.
+func roleEnforcedCallSites(t *testing.T) []string {
+	t.Helper()
+	fset := token.NewFileSet()
+	authzFiles := parseNonTestFiles(t, fset, "../authz")
+	values := map[string]string{}
+	for _, file := range authzFiles {
+		for _, decl := range file.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok || gd.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				vs := spec.(*ast.ValueSpec)
+				for i, id := range vs.Names {
+					if i >= len(vs.Values) {
+						continue
+					}
+					if lit, ok := vs.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						if v, err := strconv.Unquote(lit.Value); err == nil {
+							values[id.Name] = v
+						}
+					}
+				}
+			}
+		}
+	}
+	enforced := map[string]bool{}
+	for _, a := range authz.RoleEnforcedActions() {
+		enforced[string(a)] = true
+	}
+	handlerFiles := parseNonTestFiles(t, fset, ".")
+	seen := map[string]bool{}
+	var sites []string
+	for _, file := range handlerFiles {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			name := fn.Name.Name
+			if fn.Recv != nil && len(fn.Recv.List) == 1 {
+				recv := fn.Recv.List[0].Type
+				if star, ok := recv.(*ast.StarExpr); ok {
+					recv = star.X
+				}
+				if id, ok := recv.(*ast.Ident); ok {
+					name = id.Name + "." + name
+				}
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				if id, ok := call.Fun.(*ast.Ident); !ok || id.Name != "requireAuthorized" {
+					return true
+				}
+				for _, arg := range call.Args {
+					sel, ok := arg.(*ast.SelectorExpr)
+					if !ok {
+						continue
+					}
+					if pkgID, ok := sel.X.(*ast.Ident); ok && pkgID.Name == "authz" && enforced[values[sel.Sel.Name]] && !seen[name] {
+						seen[name] = true
+						sites = append(sites, name)
+					}
+				}
+				return true
+			})
+		}
+	}
+	if len(sites) == 0 {
+		t.Fatal("found no requireAuthorized call sites with a role-enforced action; the scanner is broken")
+	}
+	return sites
+}
+
+// parseNonTestFiles parses every non-test .go file in dir.
+func parseNonTestFiles(t *testing.T, fset *token.FileSet, dir string) []*ast.File {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	var files []*ast.File
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", e.Name(), err)
+		}
+		files = append(files, f)
+	}
+	return files
 }
