@@ -9,10 +9,14 @@
 > `scripts/manual-testing-up.sh:62-75`). Current behavior is summarized in
 > [SECURITY.md](../SECURITY.md#authorization-and-environment-dependent-enforcement).
 > The three decisions remain in force: scope violations block independently of
-> the rollout flag (`backend/internal/handlers/authz.go:48-103`), revoked guest
+> the rollout flag (`backend/internal/handlers/authz.go:48-106`), revoked guest
 > credentials are rejected (`backend/internal/handlers/guest_auth.go:89-115`),
 > and organization audit reads require an owner/admin membership
-> (`backend/internal/handlers/audit_log.go:84-121`). The implementation narrative
+> (`backend/internal/handlers/audit_log.go:84-121`). Role denials on the money
+> actions (settle, payment cancel, session force-close, the four promo writes)
+> are also enforced regardless of the flag
+> (`backend/internal/authz/policy.go:28-36`, `backend/internal/handlers/authz.go:61`).
+> The implementation narrative
 > below is the historical record from 2026-05-29; its source locations describe
 > that revision and must not be read as current line citations.
 
@@ -38,10 +42,12 @@ R3 flips a **paired** flag set (both flip together, both reversible via `flag=fa
 restart, MTTR <5 min):
 
 - **`AUTHZ_CENTRAL_POLICY_ENFORCE`** toggles the central authorizer
-  (`NewEnforcingAuthorizer`, `backend/internal/authz/policy.go:39`) via the `requireAuthorized`
+  (`NewEnforcingAuthorizer`, `backend/internal/authz/policy.go:71`) via the `requireAuthorized`
   helper (`backend/internal/handlers/authz.go:48`):
   - **Shadow (current default):** a policy denial is logged (`LogAuthzDenied`), written to
-    the audit trail with `ResultSuccess`, counted, and **allowed** to proceed.
+    the audit trail with `ResultSuccess`, counted, and **allowed** to proceed. Role denials on
+    the money actions are the exception: they are enforced even in shadow mode
+    (`backend/internal/authz/policy.go:28-36`, `backend/internal/handlers/authz.go:61`).
   - **Strict:** a policy denial is counted and **blocked** with `403 FORBIDDEN`.
 - **`STRICT_BRANCH_SCOPED_MUTATIONS`** toggles `enforceBranchScopeFromBody`
   (`backend/internal/handlers/helpers.go:49-60`): a client-supplied body `branch_id` that mismatches
@@ -69,7 +75,7 @@ branch staff row. There is **no emergency override**.
   org-wide.
 - **Handler layer:** branch-param mutations check `sess.BranchID != :id` → 403 *before* any
   policy evaluation (e.g. `handlers/staff.go`, `handlers/menu_admin.go`).
-- **Policy layer:** `requiresSameBranch` (`policy.go:75`) + `Scope.SameBranch`
+- **Policy layer:** `requiresSameBranch` (`policy.go:115`) + `Scope.SameBranch`
   (`authz/scope.go`) deny by numeric branch-ID equality; there is no org-ownership scope
   override. Confirmed cross-branch denial is locked by tests
   (`policy_test.go`: order/menu/payment/staff/audit cross-branch cases, plus the new
@@ -185,7 +191,9 @@ central policy:**
 Because these are already strict regardless of the flag, **flipping R3 is a no-op for them
 and they never emit `policy_shadow_mismatch_total`.** Operators MUST interpret the "48h zero
 mismatch" exit gate as covering the **flag-gated** surface only; these three are already at
-the strict end-state and carry no cutover risk. (They are intentionally inline rather than
+the strict end-state and carry no cutover risk. The money actions no longer emit
+`policy_shadow_mismatch_total` either, because their role denials are enforced regardless of
+the flag (`backend/internal/handlers/authz.go:61`). (They are intentionally inline rather than
 centralized so they cannot become shadow-permissive during the rollout window — routing them
 through `requireAuthorized` in shadow mode would *weaken* them. Centralizing them behind an
 always-strict path is a possible future consistency cleanup, not an R3 requirement.)

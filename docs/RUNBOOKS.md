@@ -51,11 +51,14 @@ bearer. They use separate validators
 in `guest_token_validation_failed_total`; central role/scope failures use
 `authz_denied_total`, shadow bypass, and mismatch metrics
 (`backend/internal/handlers/guest_auth.go:118-136`,
-`backend/internal/handlers/authz.go:85-103`).
+`backend/internal/handlers/authz.go:88-106`).
 
 For staff role complaints, first record the environment's
 `AUTHZ_CENTRAL_POLICY_ENFORCE` value. Scope violations always deny; role denials
-are flag-gated (`backend/internal/handlers/authz.go:48-103`). The application
+are flag-gated except on the money actions (settle, payment cancel, session
+force-close, the four promo writes), which are always enforced
+(`backend/internal/authz/policy.go:28-36`,
+`backend/internal/handlers/authz.go:48-106`, enforcement at line 61). The application
 default is false, while manual testing sets true
 (`backend/internal/config/config.go:262`,
 `scripts/manual-testing-up.sh:62-75`). Do not flip the flag merely to clear an
