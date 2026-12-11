@@ -89,6 +89,7 @@ type Querier interface {
 // to prevent duplicate runs when multiple instances are deployed.
 type Worker struct {
 	db        *pgxpool.Pool
+	repos     *repository.Repos
 	queries   Querier
 	redis     *goredis.Client
 	publisher *events.Publisher
@@ -116,7 +117,12 @@ func New(
 	if region == "" {
 		region = "default"
 	}
+	var repos *repository.Repos
+	if db != nil {
+		repos = repository.New(db, logger)
+	}
 	return &Worker{
+		repos:            repos,
 		db:               db,
 		queries:          queries,
 		redis:            redis,
@@ -595,6 +601,7 @@ func (w *Worker) runReactivationPipeline(ctx context.Context, presenceGrace, rea
 func (w *Worker) RunSessionTableReconciler(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	w.refreshActiveSessionsGaugeTick(ctx)
 
 	for {
 		select {
@@ -608,6 +615,7 @@ func (w *Worker) RunSessionTableReconciler(ctx context.Context, interval time.Du
 					w.reconcileSessionTables(tickCtx)
 				})
 			})
+			w.refreshActiveSessionsGaugeTick(ctx)
 		}
 	}
 }
@@ -752,4 +760,27 @@ func (w *Worker) runWithLock(ctx context.Context, name string, lockTTL time.Dura
 	}
 	defer w.redis.Del(ctx, key)
 	fn()
+}
+
+// RefreshActiveSessionsGauge sets the gauge from the database rather than
+// incrementing or decrementing it, so the value cannot drift.
+func (w *Worker) RefreshActiveSessionsGauge(ctx context.Context) error {
+	if w.repos == nil || w.metrics == nil || w.metrics.ActiveSessionsTotal == nil {
+		return nil
+	}
+	count, err := w.repos.CountNonTerminalSessions(ctx)
+	if err != nil {
+		w.logger.Error().Err(err).Msg("count non-terminal sessions")
+		return err
+	}
+	w.metrics.ActiveSessionsTotal.Set(float64(count))
+	return nil
+}
+
+func (w *Worker) refreshActiveSessionsGaugeTick(ctx context.Context) {
+	w.safeRun("active_sessions_gauge", func() {
+		tickCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		_ = w.RefreshActiveSessionsGauge(tickCtx)
+	})
 }

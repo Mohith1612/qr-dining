@@ -229,7 +229,7 @@ func NewMetrics() *Metrics {
 
 		ActiveSessionsTotal: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "active_sessions_total",
-			Help: "Current number of active dining sessions.",
+			Help: "Current number of non-terminal dining sessions (active, payment_pending, awaiting_reactivation) across all tenants, counted from the database by every instance on each session table reconciler tick.",
 		}),
 
 		OrdersTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
