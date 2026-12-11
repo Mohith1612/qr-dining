@@ -2,10 +2,11 @@
 
 Last verified against code and deployment configuration: 2026-09-18.
 
-Deployment is no longer manual and no longer unverified: see
-[Automatic deployment](#automatic-deployment), which was executed against the
-production VM on 2026-09-18 and which is now the only supported path. The SigNoz
-material remains configuration-derived and unexecuted.
+Deployment is no longer manual: see [Automatic deployment](#automatic-deployment),
+the only supported path. Its retained production execution record, with the dated
+results and the defects that run found, is
+[First execution, 2026-09-20](#first-execution-2026-09-20). The SigNoz material
+remains configuration-derived and unexecuted.
 
 ## Deployment shape
 
@@ -42,9 +43,10 @@ succeeded, not that the release did. See
 **The supported path is [Automatic deployment](#automatic-deployment).** Merging
 to `main` deploys. The commands below exist for the case where that path is
 itself broken, and they give up every guarantee it provides: no migration
-pre-flight, no CI gate, no health gate, no rollback, no report, and — because
-`up -d` without a service name recreates every service at once — both instances
-down simultaneously rather than one at a time.
+pre-flight, no CI gate, no health gate, no rollback, no report. The commands
+below recreate the two instances sequentially (`app`, then `app2`), but nothing
+scripts the health gate between them; running `up -d` without a service name
+would recreate every service at once.
 
 ```bash
 cd /opt/qr-dining
@@ -63,7 +65,7 @@ curl -fsS http://localhost/readyz
 
 The compose file requires a root-only `.env`, uses it both for interpolation and
 the app environment, and expects the external `proxy` network to exist
-(`deploy/vm/docker-compose.yml:1-6,33-59`). The environment example enumerates
+(`deploy/vm/docker-compose.yml:1-6,33-63`). The environment example enumerates
 the database, Redis, guest, MFA, CORS, rollout, upload, telemetry, and worker
 settings (`deploy/vm/.env.production.example:19-120`). Replace every placeholder;
 do not deploy that file verbatim.
@@ -73,15 +75,19 @@ as `/health`, `/readyz`, and `/metrics`
 (`backend/internal/server/server.go:187-197`). All three answer both `GET` and
 `HEAD`; see [External uptime monitors](#external-uptime-monitors) for why that
 matters. Compose health uses `/readyz`
-(`deploy/vm/docker-compose.yml:64-71`). Verify at least the new image tag, healthy
+(`deploy/vm/docker-compose.yml:68-75`). Verify at least the new image tag, healthy
 container state, clean schema version, and a representative guest/staff flow
-before ending the change window. The repository contains no executed production
-deployment report proving a stronger checklist.
+before ending the change window. The only retained production execution report
+is [First execution, 2026-09-20](#first-execution-2026-09-20), which covers the
+scripted deploy path; it does not prove this manual checklist or any later state
+of the VM.
 
 ### Rollback
 
 `deploy/vm/deploy.sh --rollback` restores the image the containers ran before the
-last deploy, on both instances, with the same health gate. By hand: restore the
+last deploy, on both instances (`restore_image` submits both services together, then
+health-checks each, `deploy/vm/deploy.sh:699-716`; it is not a rolling restart).
+By hand: restore the
 previous `IMAGE_REPO`/`IMAGE_TAG` in `.env`, pull, and recreate each instance in
 turn; the compose image reference is tag-controlled
 (`deploy/vm/docker-compose.yml`).
@@ -138,7 +144,10 @@ nothing about any of this. The Telegram report is what pays for that.
                        health gate fails ⇒ restore previous image, page
 ```
 
-Steps 1–4 touch nothing. The first mutation of any kind is step 5.
+Steps 1–4 change no running service and no application configuration; step 5 is
+the first to do so. They are not write-free: the script creates its state
+directory (`deploy/vm/deploy.sh:758`), fetches `origin` (`deploy/vm/deploy.sh:890`)
+and pulls the image (`deploy/vm/deploy.sh:914`).
 
 ### Step 2: why a CI gate exists at all, given branch protection
 
@@ -451,7 +460,7 @@ migration 40's data guard was checked against production before approval — zer
 sessions with more than one non-terminal payment, so the `RAISE EXCEPTION` could
 not fire. That check is what the approval step is for.
 
-**Six defects were found by running this path, none by reading it.** They are
+**Seven defects were found by running this path, none by reading it.** They are
 listed because the pattern is the point, not the individual bugs:
 
 | found by | defect |
@@ -675,11 +684,11 @@ metrics (`backend/scripts/nightly-backup.sh:27-79,94-150`). Provider credentials
 and schedule installation are described in
 [deploy/backup/README.md](../deploy/backup/README.md). The Prometheus stack mounts
 the backup textfile volume into node_exporter
-(`deploy/observability/docker-compose.observability.yml:49-61`).
+(`deploy/observability/docker-compose.observability.yml:54-66`).
 
 `BackupFailed` pages on a non-zero last-run status; `BackupTooOld` pages when the
 last-success series is absent or older than 36 hours
-(`deploy/observability/prometheus-alerts.yml:264-285`). Because the script installs
+(`deploy/observability/prometheus-alerts.yml:359-382`). Because the script installs
 an `EXIT` trap before configuration validation, missing `DATABASE_URL`, interrupts,
 and command failures report failure while preserving the prior success timestamp
 (`backend/scripts/nightly-backup.sh:27-85`).
@@ -693,17 +702,17 @@ an incident note.
 
 The optional observability compose adds pinned Prometheus, Alertmanager,
 blackbox-exporter, and node_exporter images. It must be merged with the app compose
-and does not work standalone (`deploy/observability/docker-compose.observability.yml:1-16,29-65`).
+and does not work standalone (`deploy/observability/docker-compose.observability.yml:1-16,29-70`).
 Prometheus scrapes app metrics, readiness through blackbox, and node_exporter,
 loads the alert file, and sends firing alerts to Alertmanager
-(`deploy/observability/prometheus.yml:1-50`).
+(`deploy/observability/prometheus.yml:1-62`).
 
 The application registers HTTP, database-pool, WebSocket, Redis, cache,
 idempotency, worker, audit, authz, presence, payment escalation, and billing
 reconciliation metrics (`backend/internal/observability/metrics.go:106-360`). The
 billing reconciliation worker populates its discrepancy gauges from two exact
 money comparisons without correcting financial state
-(`backend/internal/worker/worker.go:132-177`,
+(`backend/internal/worker/worker.go:133-178`,
 `backend/sql/queries/payments.sql:123-258`).
 
 Known monitoring limits:
@@ -715,21 +724,21 @@ Known monitoring limits:
   is added and exercised.
 - Cross-tenant denial alerts observe attempts that policy blocks; they cannot
   prove that no wrongly allowed cross-tenant read occurred. The alert rule records
-  that blind spot (`deploy/observability/prometheus-alerts.yml:315-331`).
+  that blind spot (`deploy/observability/prometheus-alerts.yml:413-430`).
 - Backup silence is covered by the age alerts only if node_exporter and the
   textfile volume are wired; the stack contains that mount, but this rebuild did
   not execute a production scrape test
-  (`deploy/observability/docker-compose.observability.yml:49-61`,
-  `deploy/observability/prometheus-alerts.yml:264-285`).
+  (`deploy/observability/docker-compose.observability.yml:54-66`,
+  `deploy/observability/prometheus-alerts.yml:359-382`).
 
 OpenTelemetry is off by default, including database and Redis instrumentation
-(`backend/internal/config/config.go:214-225`). The production environment example
+(`backend/internal/config/config.go:217-228`). The production environment example
 also leaves it off (`deploy/vm/.env.production.example:91-95`). The SigNoz compose
 and rollout material is therefore an optional, unverified path—not evidence that
 production traces exist. The app and collector compose files do not share a
 network in their checked-in forms, so a separate, unverified overlay is required
 before the collector hostname can resolve from the app container
-(`deploy/vm/docker-compose.yml:33-59`,
+(`deploy/vm/docker-compose.yml:33-63`,
 `deploy/signoz/docker-compose.signoz.yml:11-15,129-140`).
 
 ## Alert delivery
@@ -1104,20 +1113,29 @@ To silence alerts for a planned deploy, see
 
 ## Operational workers
 
-The server starts seven worker loops at boot
-(`backend/cmd/server/main.go:95-105`). Their distributed lock uses Redis `SETNX`,
-and each invocation is panic-isolated
-(`backend/internal/worker/worker.go:645-670`). Inspect
+The server starts eight worker loops at boot
+(`backend/cmd/server/main.go:99-106`): `RunStaleSessionCleaner`,
+`RunSessionExpiryWarner`, `RunPresenceExpiry`, `RunSessionTableReconciler`,
+`RunReactivationPipeline`, `RunPaymentPendingEscalation`,
+`RunBillingReconciliation`, and `RunIdempotencyKeyReaper`. The hub and the
+database-pool metric poller are not worker loops and are not in this count. Their
+distributed lock uses Redis `SETNX`, and each invocation is panic-isolated
+(`backend/internal/worker/worker.go:731-755`). Inspect
 `background_worker_runs_total` and `background_worker_panics_total` before assuming
 a lifecycle loop ran (`backend/internal/observability/metrics.go:53-57,215-229`).
 
 Payment escalation is alert-only and points operators to staff settle/cancel or
-session force-close (`backend/internal/worker/worker.go:288-310`). Billing
+session force-close (`backend/internal/worker/worker.go:289-312`). Billing
 reconciliation is observation-only and writes only metrics/audit records
-(`backend/internal/worker/worker.go:319-353`). Presence expiry currently emits no
+(`backend/internal/worker/worker.go:320-354`). Presence expiry currently emits no
 participant-left event; it is a no-op hook because readers apply age filtering
-directly (`backend/internal/worker/worker.go:233-251`,
+directly (`backend/internal/worker/worker.go:234-252`,
 `backend/internal/redis/presence.go:151-158`).
+
+The idempotency-key reaper runs hourly by default
+(`backend/internal/config/config.go:255`), deletes keys seven days after their
+`expires_at`, and removes them in bounded batches of 1000
+(`backend/internal/worker/worker.go:356-437`).
 
 ## Incident routing
 

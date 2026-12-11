@@ -6,7 +6,7 @@ The application has three separate authenticated identities: a guest participant
 a restaurant staff member, and a platform operator. They have different token
 formats, stores, middleware, and scopes; a token from one class is not a token for
 another (`backend/internal/handlers/guest_auth.go:25-32`,
-`backend/internal/middleware/staff_auth.go:18-52`,
+`backend/internal/middleware/staff_auth.go:19-54`,
 `backend/internal/middleware/platform_auth.go:15-47`).
 
 ## Guest participant
@@ -24,7 +24,7 @@ When `AUTH_GUEST_CREDENTIALS_REQUIRED=false`, the legacy participant identifier
 path remains available, but it checks that the participant belongs to the named
 session. When the flag is true, absence of the signed credential is rejected
 (`backend/internal/handlers/guest_auth.go:34-65`). The code default is true
-(`backend/internal/config/config.go:253-261`).
+(`backend/internal/config/config.go:259`).
 
 Closing a session revokes its participants and increments their credential
 versions, invalidating earlier guest tokens without a token denylist
@@ -45,17 +45,28 @@ in PostgreSQL, and caches the session in Redis
 
 The middleware accepts the same opaque token in an Authorization bearer header
 or the HttpOnly `qrd_staff_session` cookie
-(`backend/internal/middleware/staff_auth.go:12-22,65-77`). Each use validates the
+(`backend/internal/middleware/staff_auth.go:12-23,78-91`). Each use validates the
 staff active state and token/PIN versions; strict mode additionally requires the
 matching active database session row
 (`backend/internal/services/staff.go:233-280`). The code default for strict DB
-session validation is true (`backend/internal/config/config.go:255-258`). PIN
+session validation is true (`backend/internal/config/config.go:261`). PIN
 reset and staff deactivation revoke durable sessions and best-effort clear all
-cached tokens (`backend/internal/services/staff.go:336-395`).
+cached tokens (`backend/internal/services/staff.go:365-452`).
 
-Known gap: `POST /staff/logout` only expires the response cookie and does not
-revoke the durable or cached session, so the same bearer token remains usable
-until another revocation path or expiry (`backend/internal/handlers/staff.go:124-130`).
+`POST /staff/logout` revokes the session the caller presented, not every session
+of that staff member. The handler requires an authenticated session, calls the
+service, records an audit event, clears the cookie, and returns 204
+(`backend/internal/handlers/staff.go:133-157`). The service revokes the durable
+`staff_sessions` row first and returns its failure, so a failed durable revoke
+is a 500, not a successful logout. It then deletes the Redis token and removes it
+from the per-staff token set; those two cache steps are best effort and only log
+on failure (`backend/internal/services/staff.go:293-310`). Because strict DB
+validation is the default (`backend/internal/config/config.go:261`), the revoked
+row alone makes the presented token fail validation
+(`backend/internal/services/staff.go:248-280`). Under
+`AUTH_STAFF_SESSION_DB_REQUIRED=false` a missing database row is advisory, so a
+cached token could outlive a logout whose Redis cleanup failed. Other devices
+signed in as the same staff member stay logged in.
 
 ## Platform operator
 
@@ -88,7 +99,7 @@ handlers and services may still enforce roles independently.
 There is no universal value for this flag:
 
 - the application default is `false`
-  (`backend/internal/config/config.go:253-263`);
+  (`backend/internal/config/config.go:262`);
 - the manual-testing stack explicitly starts both backends with `true`
   (`scripts/manual-testing-up.sh:62-75`); and
 - deployment behavior is whatever its environment sets. The production example
@@ -121,11 +132,18 @@ existing regression test explains why raw embedding leaked credentials
 
 ## Secrets and exposure boundaries
 
-Release-mode configuration requires guest and webhook secrets and validates
-minimum secret length (`backend/internal/config/config.go:286-319`). The metrics
-endpoint is public in the application router, while the production nginx config
-permits it only from internal Docker networks
-(`backend/internal/server/server.go:187-197`,
-`deploy/nginx/qr-dining.conf:65-72`). WebSocket origins are allowlisted when
-configured; an empty allowlist permits all origins and logs a warning
+Release-mode configuration (`GIN_MODE=release`) refuses to start when the guest
+token secret is the development default or shorter than the minimum, when
+`CORS_ALLOWED_ORIGINS` is empty, when a set `MFA_ENCRYPTION_KEY` is too short, or
+when any configured payment webhook secret is shorter than the minimum
+(`backend/internal/config/config.go:290-323`). It does not make a webhook
+provider secret mandatory; it validates the ones that are configured. The
+metrics endpoint is public in the application router
+(`backend/internal/server/server.go:187-197`). The production vhost
+`deploy/vm/nginx/qr-dining-beta.conf` serves `/metrics` only to `127.0.0.1` and
+denies every other client (`deploy/vm/nginx/qr-dining-beta.conf:212-216`);
+Prometheus scrapes the app containers directly over the Docker network, not
+through that proxy path. WebSocket origins are allowlisted when configured; an
+empty allowlist permits all origins and logs a warning, a state release-mode
+configuration rejects but non-release modes allow
 (`backend/internal/websocket/hub.go:53-83`).
