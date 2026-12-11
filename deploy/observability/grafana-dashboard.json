@@ -168,7 +168,7 @@
       "title": "Active sessions",
       "datasource": "${datasource}",
       "gridPos": { "h": 7, "w": 4, "x": 8, "y": 33 },
-      "targets": [{ "expr": "active_sessions_total" }]
+      "targets": [{ "expr": "max(active_sessions_total)" }]
     },
     {
       "type": "timeseries",

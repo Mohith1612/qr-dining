@@ -89,6 +89,7 @@ type Querier interface {
 // to prevent duplicate runs when multiple instances are deployed.
 type Worker struct {
 	db        *pgxpool.Pool
+	repos     *repository.Repos
 	queries   Querier
 	redis     *goredis.Client
 	publisher *events.Publisher
@@ -116,7 +117,12 @@ func New(
 	if region == "" {
 		region = "default"
 	}
+	var repos *repository.Repos
+	if db != nil {
+		repos = repository.New(db, logger)
+	}
 	return &Worker{
+		repos:            repos,
 		db:               db,
 		queries:          queries,
 		redis:            redis,
@@ -305,7 +311,7 @@ func (w *Worker) RunPaymentPendingEscalation(ctx context.Context, interval, warn
 				w.safeRun("payment_pending_escalation", func() {
 					tickCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 					defer cancel()
-					w.escalatePaymentPending(tickCtx, warnAfter, criticalAfter)
+					w.EscalatePaymentPending(tickCtx, warnAfter, criticalAfter)
 				})
 			})
 		}
@@ -436,7 +442,8 @@ func (w *Worker) ReapIdempotencyKeys(ctx context.Context, retention time.Duratio
 	}
 }
 
-func (w *Worker) escalatePaymentPending(ctx context.Context, warnAfter, criticalAfter time.Duration) {
+// EscalatePaymentPending runs one alert-only pass, exposed for integration tests.
+func (w *Worker) EscalatePaymentPending(ctx context.Context, warnAfter, criticalAfter time.Duration) {
 	now := time.Now().UTC()
 	stalled, err := w.queries.ListPaymentPendingStalled(ctx, now.Add(-warnAfter))
 	if err != nil {
@@ -463,7 +470,7 @@ func (w *Worker) escalatePaymentPending(ctx context.Context, warnAfter, critical
 			Str("session_id", s.SessionID.String()).
 			Int64("payment_id", s.PaymentID).
 			Int64("branch_id", s.BranchID).
-			Str("level", level).
+			Str("escalation_level", level).
 			Int64("age_seconds", ageSeconds).
 			Msg("payment_pending settlement stalled")
 
@@ -595,6 +602,7 @@ func (w *Worker) runReactivationPipeline(ctx context.Context, presenceGrace, rea
 func (w *Worker) RunSessionTableReconciler(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	w.refreshActiveSessionsGaugeTick(ctx)
 
 	for {
 		select {
@@ -608,6 +616,7 @@ func (w *Worker) RunSessionTableReconciler(ctx context.Context, interval time.Du
 					w.reconcileSessionTables(tickCtx)
 				})
 			})
+			w.refreshActiveSessionsGaugeTick(ctx)
 		}
 	}
 }
@@ -752,4 +761,27 @@ func (w *Worker) runWithLock(ctx context.Context, name string, lockTTL time.Dura
 	}
 	defer w.redis.Del(ctx, key)
 	fn()
+}
+
+// RefreshActiveSessionsGauge sets the gauge from the database rather than
+// incrementing or decrementing it, so the value cannot drift.
+func (w *Worker) RefreshActiveSessionsGauge(ctx context.Context) error {
+	if w.repos == nil || w.metrics == nil || w.metrics.ActiveSessionsTotal == nil {
+		return nil
+	}
+	count, err := w.repos.CountNonTerminalSessions(ctx)
+	if err != nil {
+		w.logger.Error().Err(err).Msg("count non-terminal sessions")
+		return err
+	}
+	w.metrics.ActiveSessionsTotal.Set(float64(count))
+	return nil
+}
+
+func (w *Worker) refreshActiveSessionsGaugeTick(ctx context.Context) {
+	w.safeRun("active_sessions_gauge", func() {
+		tickCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		_ = w.RefreshActiveSessionsGauge(tickCtx)
+	})
 }

@@ -751,7 +751,7 @@ idempotency, worker, audit, authz, presence, payment escalation, and billing
 reconciliation metrics (`backend/internal/observability/metrics.go:106-360`). The
 billing reconciliation worker populates its discrepancy gauges from two exact
 money comparisons without correcting financial state
-(`backend/internal/worker/worker.go:133-178`,
+(`backend/internal/worker/worker.go:139-184`,
 `backend/sql/queries/payments.sql:123-258`).
 
 Known monitoring limits:
@@ -1159,22 +1159,26 @@ The server starts eight worker loops at boot
 `RunBillingReconciliation`, and `RunIdempotencyKeyReaper`. The hub and the
 database-pool metric poller are not worker loops and are not in this count. Their
 distributed lock uses Redis `SETNX`, and each invocation is panic-isolated
-(`backend/internal/worker/worker.go:731-755`). Inspect
+(`backend/internal/worker/worker.go:738-765`). Inspect
 `background_worker_runs_total` and `background_worker_panics_total` before assuming
 a lifecycle loop ran (`backend/internal/observability/metrics.go:53-57,215-229`).
 
+The `active_sessions_total` gauge counts non-terminal sessions (`active`, `payment_pending`, and `awaiting_reactivation`) across all tenants from the database. Each instance refreshes it at startup and every `SESSION_RECONCILE_INTERVAL` (5 minutes by default), outside the distributed lock; a count error logs `count non-terminal sessions` and leaves the last value in place (`backend/internal/worker/worker.go:602-622,766-787`, `backend/internal/repository/worker.go:210-216`, `backend/internal/config/config.go:246`).
+
+The WARN log `payment_pending settlement stalled` records escalation severity as `escalation_level` (`warn` or `critical`); the metric label and WebSocket payload retain `level` (`backend/internal/worker/worker.go:466-479`).
+
 Payment escalation is alert-only and points operators to staff settle/cancel or
-session force-close (`backend/internal/worker/worker.go:289-312`). Billing
+session force-close (`backend/internal/worker/worker.go:295-318`). Billing
 reconciliation is observation-only and writes only metrics/audit records
-(`backend/internal/worker/worker.go:320-354`). Presence expiry currently emits no
+(`backend/internal/worker/worker.go:326-360`). Presence expiry currently emits no
 participant-left event; it is a no-op hook because readers apply age filtering
-directly (`backend/internal/worker/worker.go:234-252`,
+directly (`backend/internal/worker/worker.go:240-258`,
 `backend/internal/redis/presence.go:151-158`).
 
 The idempotency-key reaper runs hourly by default
 (`backend/internal/config/config.go:255`), deletes keys seven days after their
 `expires_at`, and removes them in bounded batches of 1000
-(`backend/internal/worker/worker.go:356-437`).
+(`backend/internal/worker/worker.go:362-443`).
 
 ## Incident routing
 

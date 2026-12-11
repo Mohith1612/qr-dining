@@ -206,3 +206,11 @@ SELECT 'duplicate_abandoned'::text, session_id, organization_id, branch_id, tabl
 	})
 	return actions, err
 }
+
+// CountNonTerminalSessions counts active, payment_pending, and awaiting_reactivation
+// sessions across all tenants for the active sessions gauge.
+func (r *Repos) CountNonTerminalSessions(ctx context.Context) (int64, error) {
+	var count int64
+	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM sessions WHERE status IN ('active', 'payment_pending', 'awaiting_reactivation')`).Scan(&count)
+	return count, err
+}

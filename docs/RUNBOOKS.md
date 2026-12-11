@@ -85,7 +85,7 @@ sessions (`backend/internal/services/staff.go:365-452`).
 begins with Redis cache lookup (`backend/internal/services/staff.go:233-246`,
 `backend/internal/services/platform.go:208-220`); WebSocket fan-out and worker
 locks also depend on Redis (`backend/internal/websocket/hub.go:21-34,196-219`,
-`backend/internal/worker/worker.go:745-755`). Expect authentication, realtime,
+`backend/internal/worker/worker.go:754-765`). Expect authentication, realtime,
 rate-limited sensitive paths, presence, and background coordination to degrade.
 
 Unverified recovery command:
@@ -156,7 +156,7 @@ A payment created by current initiation is
 `requires_staff_confirmation`, and the session is frozen in `payment_pending`
 (`backend/internal/services/payment.go:229-300,765-779`). The escalation worker is
 alert-only and never settles or cancels money
-(`backend/internal/worker/worker.go:289-312`).
+(`backend/internal/worker/worker.go:295-318`).
 
 Use governed staff routes, never direct SQL:
 
@@ -203,12 +203,12 @@ The stale cleaner selects active sessions by latest durable participant activity
 not session age (`backend/sql/queries/workers.sql:3-14`). The reactivation pipeline
 moves an absent active session to `awaiting_reactivation`, skips any non-terminal
 payment, then abandons after the configured window when no payment is in flight
-(`backend/internal/worker/worker.go:516-592`). The table reconciler repairs
+(`backend/internal/worker/worker.go:523-599`). The table reconciler repairs
 session/table mismatches and records its action
-(`backend/internal/worker/worker.go:595-614,647-683`).
+(`backend/internal/worker/worker.go:602-622,656-692`).
 
 Check worker success/panic metrics and logs before intervening. Worker loops use
-distributed locks and panic isolation (`backend/internal/worker/worker.go:731-755`).
+distributed locks and panic isolation (`backend/internal/worker/worker.go:738-765`).
 If a real party needs the table reclaimed before workers resolve it, a manager or
 owner can use the audited force-close route
 (`backend/internal/handlers/session.go:141-236`).
@@ -268,7 +268,7 @@ The reconciliation worker compares collected completed payments with the latest
 authoritative snapshot and recomputes that snapshot from its source order IDs
 (`backend/sql/queries/payments.sql:123-258`). It never corrects financial state;
 it emits a gauge and immutable audit evidence
-(`backend/internal/worker/worker.go:133-178`). Follow the A1 clock in
+(`backend/internal/worker/worker.go:139-184`). Follow the A1 clock in
 [PILOT-ABORT-CRITERIA.md](PILOT-ABORT-CRITERIA.md); do not “fix” the row before the
 evidence and affected session are recorded.
 
