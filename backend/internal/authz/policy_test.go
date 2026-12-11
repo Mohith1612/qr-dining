@@ -255,3 +255,45 @@ func newUUID(t *testing.T) uuid.UUID {
 	t.Helper()
 	return uuid.New()
 }
+
+func TestRoleEnforcedRegardlessOfFlagOnlyOnMoneyRoleDenials(t *testing.T) {
+	a := NewAuthorizer()
+	res := Resource{Type: ResourceTypePayment, ID: "1", Scope: Scope{BranchID: 10, OrganizationID: 1}}
+
+	actions := RoleEnforcedActions()
+	if len(actions) == 0 {
+		t.Fatal("no role-enforced actions listed")
+	}
+	for _, action := range actions {
+		denied := a.Authorize(staff(sqlc.StaffRoleKitchen, 10, 1), action, res)
+		if denied.Allowed || !denied.RoleEnforcedRegardlessOfFlag || denied.ScopeViolation {
+			t.Errorf("%s kitchen: allowed=%v roleEnforced=%v scopeViolation=%v, want denied, roleEnforced, no scope violation",
+				action, denied.Allowed, denied.RoleEnforcedRegardlessOfFlag, denied.ScopeViolation)
+		}
+		allowed := a.Authorize(staff(sqlc.StaffRoleOwner, 10, 1), action, res)
+		if !allowed.Allowed || allowed.RoleEnforcedRegardlessOfFlag {
+			t.Errorf("%s owner: allowed=%v roleEnforced=%v, want allowed and not flagged", action, allowed.Allowed, allowed.RoleEnforcedRegardlessOfFlag)
+		}
+	}
+
+	// Non-money role denials stay flag-gated.
+	menu := Resource{Type: ResourceTypeMenuItem, ID: "1", Scope: Scope{BranchID: 10, OrganizationID: 1}}
+	d := a.Authorize(staff(sqlc.StaffRoleWaiter, 10, 1), ActionMenuItemUpdate, menu)
+	if d.Allowed || d.RoleEnforcedRegardlessOfFlag {
+		t.Errorf("menu item update by waiter: allowed=%v roleEnforced=%v, want denied and flag-gated", d.Allowed, d.RoleEnforcedRegardlessOfFlag)
+	}
+
+	// A scope denial on a money action is a scope violation, not a role denial.
+	cross := a.Authorize(staff(sqlc.StaffRoleOwner, 11, 1), ActionPaymentSettleStaff, res)
+	if cross.Allowed || !cross.ScopeViolation || cross.RoleEnforcedRegardlessOfFlag {
+		t.Errorf("cross-branch settle: allowed=%v scope=%v roleEnforced=%v", cross.Allowed, cross.ScopeViolation, cross.RoleEnforcedRegardlessOfFlag)
+	}
+}
+
+func TestRoleEnforcedActionsReturnsACopy(t *testing.T) {
+	got := RoleEnforcedActions()
+	got[0] = ActionMenuItemUpdate
+	if RoleEnforcedActions()[0] == ActionMenuItemUpdate {
+		t.Fatal("RoleEnforcedActions exposes the internal slice")
+	}
+}

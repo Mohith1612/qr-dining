@@ -54,9 +54,11 @@ func requireAuthorized(c *gin.Context, repos *repository.Repos, authorizer *auth
 	repos.LogAuthzDenied(c.Request.Context(), actor, action, resource, decision, stringValue(requestID))
 	// Tenant scope violations are enforced regardless of AUTHZ_CENTRAL_POLICY_ENFORCE.
 	// A staff actor acting on another branch's or organization's resource is never
-	// legitimate traffic, so it has nothing to learn from a shadow week. Role-policy
-	// denials stay flag-gated: those are what the R3 rollout gate actually measures.
-	enforced := authorizer.Enforce() || decision.ScopeViolation
+	// legitimate traffic, so it has nothing to learn from a shadow week. Role denials on
+	// money actions (authz.RoleEnforcedActions) are enforced too: no shadow week can
+	// make a kitchen login settling a payment legitimate. Other role-policy denials stay
+	// flag-gated: those are what the R3 rollout gate actually measures.
+	enforced := authorizer.Enforce() || decision.ScopeViolation || decision.RoleEnforcedRegardlessOfFlag
 	if writer != nil {
 		result := audit.ResultDenied
 		if !enforced {
