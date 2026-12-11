@@ -90,11 +90,27 @@ accepts only bearer transport (`backend/internal/middleware/platform_auth.go:15-
 
 The central staff policy checks tenant scope before role. Same-branch actions,
 same-organization actions, and role permissions are enumerated in one policy
-(`backend/internal/authz/policy.go:48-79,82-159`). Scope violations are always
+(`backend/internal/authz/policy.go:80-113,115-193`). Scope violations are always
 blocked. Role denials are blocked only when `AUTHZ_CENTRAL_POLICY_ENFORCE=true`;
 otherwise they are audited and metered but the central decision allows the
-request to continue (`backend/internal/handlers/authz.go:48-103`). Individual
+request to continue (`backend/internal/handlers/authz.go:48-106`). Individual
 handlers and services may still enforce roles independently.
+
+Role denials on money actions are the exception: staff payment settle, staff
+payment cancel, session force-close, and the four promo writes (create, update,
+deactivate, activate) refuse the roles the policy table refuses whatever the flag
+says. `roleEnforcedActions` names the actions
+(`backend/internal/authz/policy.go:28-36`), `Authorize` marks a role denial on one
+of them (`backend/internal/authz/policy.go:104-107`), and `requireAuthorized`
+treats that mark like a scope violation (`backend/internal/handlers/authz.go:61`).
+The denial is the flag-on one: 403 `{"code":"FORBIDDEN","message":"access denied"}`
+and an `authz.denied` audit row with result `denied`. The role list stays the one
+in the policy table. The flag default is unchanged
+(`backend/internal/config/config.go:262`). Branch settings and the loyalty ledger
+check roles on their own, also without the flag
+(`backend/internal/handlers/branches.go:131-134`,
+`backend/internal/handlers/loyalty.go:47-54`); they have their own message and no
+`authz.denied` row.
 
 There is no universal value for this flag:
 

@@ -577,7 +577,7 @@ export interface paths {
          *     participant and rotate their credential versions, clear presence, publish
          *     `SESSION_CLOSED`) and additionally cancels any payment still in flight, so
          *     nothing is stranded on a terminal session. Roles: manager, owner.
-         *     Branch-scoped off the session.
+         *     Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says. Branch-scoped off the session.
          */
         post: {
             parameters: {
@@ -1529,7 +1529,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Staff-settle a manual payment */
+        /**
+         * Staff-settle a manual payment
+         * @description Roles: waiter, manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says. Branch-scoped off the payment.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -1582,7 +1585,8 @@ export interface paths {
          *     the session's `payment_pending` freeze so the table can order again. Valid
          *     from `requested`, `provider_pending` and `requires_staff_confirmation` — the
          *     statuses the domain transition table permits moving to `cancelled`.
-         *     Roles: waiter, manager, owner. Branch-scoped off the payment.
+         *     Roles: waiter, manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
+         *     Branch-scoped off the payment.
          *     Publishes `PAYMENT_CANCELLED` to the session.
          */
         patch: {
@@ -4295,7 +4299,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a promo (staff) */
+        /**
+         * Create a promo (staff)
+         * @description Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4369,7 +4376,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Deactivate (soft-delete) a promo (staff) */
+        /**
+         * Deactivate (soft-delete) a promo (staff)
+         * @description Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -4397,7 +4407,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a promo (staff) */
+        /**
+         * Update a promo (staff)
+         * @description Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -4458,7 +4471,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate a promo (staff) */
+        /**
+         * Reactivate a promo (staff)
+         * @description Roles: manager, owner. Enforced whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
+         */
         post: {
             parameters: {
                 query?: never;

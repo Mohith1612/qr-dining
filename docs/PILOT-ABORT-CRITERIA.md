@@ -90,8 +90,10 @@ right afterwards. There is no amount of cross-tenant exposure that is acceptable
 entire purpose is to earn a reference customer.
 
 *Note on enforcement:* tenant scope denials are enforced unconditionally, independent of
-`AUTHZ_CENTRAL_POLICY_ENFORCE` (`backend/internal/handlers/authz.go:48-72`). R3 being false does **not** mean scope
-is unguarded. Role-policy denials are still shadow-only while R3 is off.
+`AUTHZ_CENTRAL_POLICY_ENFORCE` (`backend/internal/handlers/authz.go:61`). R3 being false does **not** mean scope
+is unguarded. Role-policy denials are still shadow-only while R3 is off, except on the money actions
+(settle, payment cancel, session force-close, the four promo writes), which are always enforced
+(`backend/internal/authz/policy.go:28-36`, `backend/internal/handlers/authz.go:61`).
 
 ### A3 — A table cannot order or pay
 

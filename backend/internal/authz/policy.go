@@ -18,6 +18,38 @@ type Decision struct {
 	// and cross-organization access is never legitimate traffic, so callers enforce
 	// these denials unconditionally instead of deferring to the rollout flag.
 	ScopeViolation bool
+	// RoleEnforcedRegardlessOfFlag marks a role denial on a money action (settle,
+	// cancel, force-close, promo writes). No shadow week can make a kitchen login
+	// settling a payment legitimate, so callers enforce these denials unconditionally.
+	// The allowed roles still come from roleAllowed; this only says the denial sticks.
+	RoleEnforcedRegardlessOfFlag bool
+}
+
+// roleEnforcedActions lists the money actions whose role denials are enforced
+// whatever AUTHZ_CENTRAL_POLICY_ENFORCE says.
+var roleEnforcedActions = []Action{
+	ActionPaymentSettleStaff,
+	ActionPaymentCancelStaff,
+	ActionSessionForceClose,
+	ActionPromoCreate,
+	ActionPromoDeactivate,
+}
+
+// RoleEnforcedActions returns a copy of the money actions whose role denials are
+// enforced regardless of the rollout flag.
+func RoleEnforcedActions() []Action {
+	return append([]Action(nil), roleEnforcedActions...)
+}
+
+// RoleEnforcedRegardlessOfFlag reports whether role denials for action are
+// enforced regardless of the rollout flag.
+func RoleEnforcedRegardlessOfFlag(action Action) bool {
+	for _, a := range roleEnforcedActions {
+		if a == action {
+			return true
+		}
+	}
+	return false
 }
 
 type Authorizer struct {
@@ -71,6 +103,7 @@ func (a *Authorizer) Authorize(actor Actor, action Action, resource Resource) De
 
 	if !roleAllowed(actor.Role, action) {
 		decision.Reason = "role is not allowed for action"
+		decision.RoleEnforcedRegardlessOfFlag = RoleEnforcedRegardlessOfFlag(action)
 		return decision
 	}
 
