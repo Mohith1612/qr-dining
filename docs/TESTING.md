@@ -4,15 +4,27 @@ Last verified against the repository: 2026-09-13.
 
 ## Backend suites
 
-Files without a build constraint form the unit/default suite:
+Run the default (unit) suite with the two database variables unset:
 
 ```bash
 cd backend
-go test -count=1 -race ./...
+env -u TEST_DATABASE_URL -u TEST_REDIS_URL go test ./... -count=1
 ```
 
-CI verifies dependencies, builds all packages, and runs that exact race-enabled
-test command (`.github/workflows/ci.yml:63-70`).
+Unsetting `TEST_DATABASE_URL` and `TEST_REDIS_URL` is the safest ordinary unit
+workflow. The helpers skip database tests when the URL is unset
+(`backend/internal/testutil/db.go:14-22`), but a few older repository
+integration files are still untagged and use whatever database is exported, so
+a shell that exports the variables makes the unit run touch shared state. Keep
+the variables set only when pointing at disposable PostgreSQL and Redis for the
+integration run below. Every database-backed test file in `backend/internal/services`
+begins with `//go:build integration` (line 1 of each `*_integration_test.go`
+there), so the default run does not select them even when the variables are
+exported.
+
+CI builds and vets all packages (`.github/workflows/ci.yml:58-62`) and runs the
+tagged race suite below (`.github/workflows/ci.yml:118-129`); it does not run
+the default unit command.
 
 Database/Redis integration files begin with `//go:build integration`, for example
 the credential-leak regression
@@ -28,10 +40,10 @@ TEST_DATABASE_URL='postgres://...' TEST_REDIS_URL='redis://...' \
 `-p 1` is required, not a speed preference. All package test binaries share the
 same database and Redis, and fixture cleanup issues `TRUNCATE ... CASCADE`; package
 parallelism makes them truncate each other's state and can deadlock
-(`.github/workflows/ci.yml:197-205`,
+(`.github/workflows/ci.yml:118-123`,
 `backend/internal/testutil/db.go:39-49`). The CI integration job provides one
 PostgreSQL and one Redis service and uses `-p 1`
-(`.github/workflows/ci.yml:159-205`).
+(`.github/workflows/ci.yml:76-129`).
 
 The migration job is narrower than an upgrade rehearsal: it runs up, down-all,
 and up against a fresh empty database (`.github/workflows/ci.yml:125-157`). It
