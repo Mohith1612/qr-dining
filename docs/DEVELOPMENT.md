@@ -1,10 +1,10 @@
 # Development
 
-Last verified against the repository: 2026-09-13.
+Last verified against the repository: 2026-12-12.
 
 ## Prerequisites
 
-Use Go 1.26 language mode with the pinned 1.26.8 toolchain
+Use Go 1.26 language mode with the pinned 1.26.12 toolchain
 (`backend/go.mod:1-5`). The application stack uses PostgreSQL 17 and Redis 7
 (`docker-compose.yml:15-51`). Frontend and marketing builds use npm; CI installs
 the current Node LTS and dependencies with `npm ci`
