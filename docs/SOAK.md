@@ -12,7 +12,7 @@ The compose project `qr-soak` lives at `/data/qr-soak`. It uses the VM's system 
 | Edge | Tunnel directly to one app | Shared nginx, two app instances ([Operations](OPERATIONS.md#deployment-shape)) |
 | Metrics | `/metrics` publicly accessible through the tunnel: soak-only exposure | nginx denies external access (`deploy/vm/nginx/qr-dining-beta.conf:212-216`) |
 | Deploy | Manual compose recreation of the app | Deploy agent ([Operations](OPERATIONS.md#automatic-deployment)) |
-| Alerting | No alerting, dead man's switch or Telegram | See [Operations](OPERATIONS.md#monitoring-and-alerting) |
+| Alerting | No alerting, dead man's switch or Telegram | See [Operations](OPERATIONS.md#metrics-and-alerts) |
 | Backups | Manual, `BACKUP_PROVIDER=local`, under `/data/qr-soak/backups` | Nightly offsite backups; see [Recovery](RECOVERY.md) |
 | Rate limit | Default 60 per client IP; simulated devices used distinct addresses | Set for the shared venue address before service, as below |
 
