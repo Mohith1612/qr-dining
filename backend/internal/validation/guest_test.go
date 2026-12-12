@@ -25,3 +25,29 @@ func TestNote(t *testing.T) {
 		}
 	}
 }
+
+func TestAcceptsLegitimateText(t *testing.T) {
+	for _, value := range []string{"Zoë", "Δημήτρης", "山田", "é", "🍕", "👩‍🍳", "🍕🍕🍕🍕"} {
+		if err := Text("field", value, 8); err != nil {
+			t.Errorf("Text(%q) = %v", value, err)
+		}
+		if err := Note("field", value, 8); err != nil {
+			t.Errorf("Note(%q) = %v", value, err)
+		}
+	}
+	if err := Text("field", "🍕🍕🍕🍕", 4); err != nil {
+		t.Errorf("Text at limit = %v", err)
+	}
+	if err := Text("field", "🍕🍕🍕🍕🍕", 4); err == nil {
+		t.Error("Text over limit accepted")
+	}
+}
+
+func TestTextRejectsTab(t *testing.T) {
+	if err := Text("field", "a\tb", 8); err == nil {
+		t.Error("Text accepted a tab")
+	}
+	if err := Note("field", "a\tb", 8); err != nil {
+		t.Errorf("Note rejected a tab: %v", err)
+	}
+}
