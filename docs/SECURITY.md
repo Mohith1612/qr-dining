@@ -26,6 +26,15 @@ session. When the flag is true, absence of the signed credential is rejected
 (`backend/internal/handlers/guest_auth.go:34-65`). The code default is true
 (`backend/internal/config/config.go:259`).
 
+A guest names the menu item and modifiers it adds to the shared cart, so the
+cart service checks that the item belongs to the session's own branch and that
+every modifier belongs to that item. A foreign or missing item returns the same
+`404 MENU_ITEM_NOT_FOUND` before anything is stored or broadcast
+(`backend/internal/services/cart.go:79-85,160-208`,
+`backend/internal/handlers/cart.go:99-100`), so a guest cannot read another
+restaurant's item name, price or image through the cart. Carts that held a foreign
+item before this check are not repaired.
+
 Closing a session revokes its participants and increments their credential
 versions, invalidating earlier guest tokens without a token denylist
 (`backend/internal/repository/session.go:103-118`). A WebSocket ticket is consumed
