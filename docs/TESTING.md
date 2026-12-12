@@ -23,7 +23,7 @@ there), so the default run does not select them even when the variables are
 exported.
 
 CI builds and vets all packages (`.github/workflows/ci.yml:58-62`) and runs the
-tagged race suite below (`.github/workflows/ci.yml:118-129`); it does not run
+tagged race suite below (`.github/workflows/ci.yml:117-128`); it does not run
 the default unit command.
 
 Database/Redis integration files begin with `//go:build integration`, for example
@@ -43,10 +43,10 @@ parallelism makes them truncate each other's state and can deadlock
 (`.github/workflows/ci.yml:118-123`,
 `backend/internal/testutil/db.go:39-49`). The CI integration job provides one
 PostgreSQL and one Redis service and uses `-p 1`
-(`.github/workflows/ci.yml:76-129`).
+(`.github/workflows/ci.yml:76-128`).
 
 The migration job is narrower than an upgrade rehearsal: it runs up, down-all,
-and up against a fresh empty database (`.github/workflows/ci.yml:125-157`). It
+and up against a fresh empty database (`.github/workflows/ci.yml:222-257`). It
 cannot reveal data-dependent replay failures such as migration 22 meeting a
 populated immutable audit log; that tested recovery is in
 [RECOVERY.md](RECOVERY.md).
@@ -65,12 +65,14 @@ using the exit code alone (`backend/scripts/tests/backup-restore-test.sh:51-52,3
 
 ## Frontend and contract checks
 
-The frontend CI job runs `npm ci`, lint, and production build; marketing runs
-`npm ci` and its build (`.github/workflows/frontend-ci.yml:18-57`). The backend CI
-also checks sqlc generation drift and lints `openapi.yaml`
-(`.github/workflows/ci.yml:99-123,207-223`). OpenAPI lint proves syntax/ruleset
-compliance, not router/spec parity; the workflow says so explicitly
-(`.github/workflows/ci.yml:220-223`).
+The frontend CI job runs `npm ci`, ESLint, `tsc --noEmit`, and the production
+build (`.github/workflows/ci.yml:259-287`); marketing runs `npm ci`, `npm run check`,
+and its build (`.github/workflows/ci.yml:289-306`). CI also checks sqlc generation
+drift (`.github/workflows/ci.yml:166-193`), generated frontend API type drift
+(`.github/workflows/ci.yml:195-220`), and lints `openapi.yaml`
+(`.github/workflows/ci.yml:308-319`). OpenAPI lint proves syntax/ruleset
+compliance, not router/spec parity; the separate parity job runs
+`TestRouterOpenAPIParity` (`.github/workflows/ci.yml:130-146`).
 
 ## Playwright topology
 
@@ -82,9 +84,9 @@ isolated two-backend/two-frontend stack before executing it; the stack endpoints
 are fixed at 8090/8095 and 3000/3001
 (`scripts/manual-testing-up.sh:1-10,62-80,105-123`).
 
-CI currently does **not** execute the e2e cases. It installs dependencies and runs
-only `playwright test --list` (`.github/workflows/frontend-ci.yml:59-76`). A green
-CI workflow is therefore not an e2e pass.
+CI executes only the `desktop` project and requires 75 passed and 59 skipped
+(`.github/workflows/ci.yml:446-454`). It does not run the mobile or tablet
+projects, so a green CI workflow is not a mobile or tablet e2e pass.
 
 ## Adding the mobile and tablet projects to CI
 

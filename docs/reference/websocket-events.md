@@ -19,8 +19,8 @@ These event types have publisher helpers and current call sites:
 | `ORDER_PLACED`, `ORDER_CONFIRMED`, `ORDER_PREPARING`, `ORDER_READY`, `ORDER_SERVED`, `ORDER_CANCELLED` | Order placement/status transition (`backend/internal/services/order.go:301-302,348-372,438-451`). |
 | `ASSISTANCE_REQUESTED`, `ASSISTANCE_ACKNOWLEDGED`, `ASSISTANCE_RESOLVED` | Assistance service (`backend/internal/services/assistance.go:28-98`). |
 | `PAYMENT_INITIATED`, `PROMO_APPLIED`, `PAYMENT_COMPLETED`, `PAYMENT_CANCELLED` | Payment initiation, webhook/staff settlement, and staff cancellation (`backend/internal/services/payment.go:330-359,464-537,596-624,627-691`). |
-| `PAYMENT_SETTLEMENT_STALLED` | Alert-only escalation worker (`backend/internal/worker/worker.go:355-417`). |
-| `SESSION_EXPIRING_SOON` | Reactivation and timeout-warning worker paths (`backend/internal/worker/worker.go:432-468,605-623`). |
+| `PAYMENT_SETTLEMENT_STALLED` | Alert-only escalation worker (`backend/internal/worker/worker.go:446-509`). |
+| `SESSION_EXPIRING_SOON` | Reactivation and timeout-warning worker paths (`backend/internal/worker/worker.go:523-559,698-716`). |
 | `MENU_ITEM_AVAILABILITY_CHANGED` | Availability fan-out to every live branch session (`backend/internal/services/menu.go:270-298`). |
 | `PING` / `PONG` | Client PING is parsed by the connection and produces PONG while refreshing presence (`backend/internal/websocket/client.go:124-145`). |
 
@@ -29,7 +29,7 @@ These event types have publisher helpers and current call sites:
 call. Do not build a client contract around them
 (`backend/internal/websocket/message.go:13-19`,
 `backend/internal/events/events.go:101-115`). The presence-expiry worker is
-explicitly a no-op notification hook (`backend/internal/worker/worker.go:233-251`).
+explicitly a no-op notification hook (`backend/internal/worker/worker.go:244-263`).
 
 `SESSION_CREATED` uses a credential-safe session projection; its stored
 `session_token` is cleared before the event and event log are written

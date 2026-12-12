@@ -190,9 +190,9 @@ while force-close is a separate staff route
 - Staff logout clears the cookie but does not revoke the server-side staff
   session (`backend/internal/handlers/staff.go:124-130`); PIN reset does revoke
   durable and cached sessions (`backend/internal/services/staff.go:336-380`).
-- Idempotency rows receive an expiry timestamp, but lookup ignores it and no
-  query reaps expired rows (`backend/internal/repository/idempotency.go:18-35`,
-  `backend/sql/queries/idempotency.sql:1-26`).
+- Idempotency rows receive an expiry timestamp: lookup skips expired rows and the
+  idempotency reaper deletes them (`backend/sql/queries/idempotency.sql:31-38,63-70`;
+  `backend/internal/worker/worker.go:387-443`).
 - The presence-expiry worker is currently a notification no-op; per-field
-  readers still enforce presence age (`backend/internal/worker/worker.go:233-251`,
+  readers still enforce presence age (`backend/internal/worker/worker.go:244-263`,
   `backend/internal/redis/presence.go:151-158`).

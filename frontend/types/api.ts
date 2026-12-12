@@ -299,6 +299,14 @@ export interface paths {
         /**
          * Get session by ID
          * @description Guest-safe — the `session_token` credential is never returned (F-8).
+         *
+         *     Closing a session revokes the guests' credentials in the same transaction. With guest
+         *     credentials required (the default), a returning guest who presents their own credential
+         *     after the close gets `401` with code `UNAUTHORIZED` and reason `credential_revoked`
+         *     before the session is read, provided the credential was issued earlier and is otherwise
+         *     valid (an expired or malformed one gets an ordinary `401` without that reason). A request with no bearer token is rejected the same way
+         *     (`401`) unless the legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`) is on.
+         *     A staff token is not accepted on this route. This read has no time limit of its own.
          */
         get: {
             parameters: {
@@ -721,8 +729,20 @@ export interface paths {
          * Full session state snapshot for WebSocket reconnect reconciliation
          * @description Returns the full authoritative current state of the session. Call this on WebSocket
          *     reconnect and either replay `missed_events` or replace local state when
-         *     `snapshot_authoritative` is true. The shared cart is fetched separately. Terminal sessions
-         *     remain readable for 60 minutes after close; afterward this returns 410.
+         *     `snapshot_authoritative` is true. The shared cart is fetched separately.
+         *
+         *     After a session closes, the guests' credentials are revoked, so a guest presenting their
+         *     own previously issued, otherwise-valid credential gets `401` with code `UNAUTHORIZED` and
+         *     reason `credential_revoked` (the request never reaches the snapshot read; an expired or
+         *     malformed credential gets an ordinary `401` without that reason). The 60-minute read-only snapshot
+         *     (`session_ended: true`, then `410` `SESSION_ENDED`) is therefore not reachable by that
+         *     guest. Over HTTP it is reachable only (a) with the legacy rollback mode
+         *     `AUTH_GUEST_CREDENTIALS_REQUIRED=false` and no bearer token, or (b) by a request that
+         *     authenticated just before a concurrent close. A direct service call inside the backend
+         *     reads the window, or receives the service's terminal-read expiry error after it; only
+         *     the HTTP handler maps that error to `410`. A staff token is not accepted on this route.
+         *     The window is measured from
+         *     `closed_at` and a read exactly 60 minutes after close is still served.
          */
         get: {
             parameters: {
@@ -750,7 +770,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["Unauthorized"];
                 404: components["responses"]["NotFound"];
-                /** @description Terminal-session read window (60 min) has expired */
+                /** @description Terminal-session read window (60 min after close) has expired. Reachable only through the paths listed in the operation description, not by a guest whose credentials were revoked at close (that guest gets 401 `credential_revoked`). */
                 410: {
                     headers: {
                         [name: string]: unknown;
