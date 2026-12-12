@@ -60,7 +60,7 @@ The soak driver's measurements showed host transfer after 180 seconds, idle tran
 
 ## Defects
 
-The following issues were found during the rehearsal and are closed: #40 closed-session snapshot contract mismatch; #41 inactive session gauge; #42 duplicate log level; #45 NUL input causing 500; #46 cross-restaurant cart item accepted; #47 unbounded input sizes. #53 remains open for the rate-limit default.
+The following issues were found during the rehearsal and are closed: #40 closed-session snapshot contract mismatch; #41 active-sessions gauge never set; #42 duplicate log level; #45 NUL input causing 500; #46 cross-restaurant cart item accepted; #47 unbounded input sizes. #53 remains open for the rate-limit default.
 
 ## Rate limit sizing
 
