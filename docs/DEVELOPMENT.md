@@ -8,7 +8,7 @@ Use Go 1.26 language mode with the pinned 1.26.12 toolchain
 (`backend/go.mod:1-5`). The application stack uses PostgreSQL 17 and Redis 7
 (`docker-compose.yml:15-51`). Frontend and marketing builds use npm; CI installs
 the current Node LTS and dependencies with `npm ci`
-(`.github/workflows/frontend-ci.yml:18-57`). Docker is additionally required for
+(`.github/workflows/ci.yml:259-287,289-306`). Docker is additionally required for
 the isolated manual-testing and backup/restore harnesses
 (`scripts/manual-testing-up.sh:1-16`,
 `backend/scripts/tests/backup-restore-test.sh:12-18`).
