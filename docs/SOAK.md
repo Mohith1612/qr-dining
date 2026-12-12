@@ -40,7 +40,7 @@ The driver cycled 8 workers, 16 workers and 10 minutes idle. Each simulated tabl
 
 | Phase | Samples | Requests | Failed | Maximum p95 |
 |---|---:|---:|---:|---:|
-| 8 workers | 49 | 47,431 | 68 | 67 ms |
+| 8 workers | 49 | 47,431 | 68 | 67 ms (first sample after a restart) |
 | 16 workers | 24 | 39,161 | 255 | 22 ms |
 | Idle | remaining | 0 | 0 | — |
 
