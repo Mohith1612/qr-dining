@@ -34,7 +34,7 @@ Stop load from that directory with `touch STOP`, `kill $(pgrep -f '^/bin/bash ./
 
 ## Images and load
 
-The first run ran 2026-12-11 19:08 to 2026-12-12 01:57 UTC, with 87 five-minute samples including idle samples. Seed, smoke and initial load used `sha-f175e99`; a redeploy and rollback probe moved `sha-f175e99` → `sha-c211287` → `sha-f175e99` → `sha-c211287`. Subsequent load used `sha-c211287`. A short soak on the newest image was in progress at the time of writing.
+The first run had load from 2026-12-11 19:08 to 2026-12-12 01:57 UTC. Its 87 five-minute samples continued through 02:17 UTC, including four idle samples after load stopped. Seed, smoke and initial load used `sha-f175e99`; a redeploy and rollback probe moved `sha-f175e99` → `sha-c211287` → `sha-f175e99` → `sha-c211287`. Subsequent load used `sha-c211287`. A short soak on the newest image was in progress at the time of writing.
 
 The driver cycled 8 workers, 16 workers and 10 minutes idle. Each simulated table scanned, joined, used websockets, ordered, followed staff fulfillment and paid cash. Worker 0 used the public URL; the others used the Docker network with distinct forwarded addresses per device.
 
