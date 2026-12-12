@@ -1710,7 +1710,15 @@ paths:
   /sessions/{id}:
     get:
       summary: Get session by ID
-      description: Guest-safe — the `session_token` credential is never returned (F-8).
+      description: |
+        Guest-safe — the `session_token` credential is never returned (F-8).
+
+        Closing a session revokes the guests' credentials in the same transaction. With guest
+        credentials required (the default), a returning guest who presents their own credential
+        after the close gets `401` with code `UNAUTHORIZED` and reason `credential_revoked`
+        before the session is read. A request with no bearer token is rejected the same way
+        (`401`) unless the legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`) is on.
+        A staff token is not accepted on this route. This read has no time limit of its own.
       tags: [Sessions]
       security:
         - GuestBearer: []
@@ -2025,8 +2033,17 @@ paths:
       description: |
         Returns the full authoritative current state of the session. Call this on WebSocket
         reconnect and either replay `missed_events` or replace local state when
-        `snapshot_authoritative` is true. The shared cart is fetched separately. Terminal sessions
-        remain readable for 60 minutes after close; afterward this returns 410.
+        `snapshot_authoritative` is true. The shared cart is fetched separately.
+
+        After a session closes, the guests' credentials are revoked, so a guest presenting their
+        own credential gets `401` with code `UNAUTHORIZED` and reason `credential_revoked`
+        (the request never reaches the snapshot read). The 60-minute read-only snapshot
+        (`session_ended: true`, then `410` `SESSION_ENDED`) is therefore not reachable by that
+        guest. It is reachable only (a) with the legacy rollback mode
+        `AUTH_GUEST_CREDENTIALS_REQUIRED=false` and no bearer token, (b) by direct service calls
+        inside the backend, or (c) by a request that authenticated just before a concurrent
+        close. A staff token is not accepted on this route. The window is measured from
+        `closed_at` and a read exactly 60 minutes after close is still served.
       tags: [Sessions, WebSocket]
       security:
         - GuestBearer: []
@@ -2058,7 +2075,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "410":
-          description: Terminal-session read window (60 min) has expired
+          description: Terminal-session read window (60 min after close) has expired. Reachable only through the paths listed in the operation description, not by a guest whose credentials were revoked at close (that guest gets 401 `credential_revoked`).
           content:
             application/json:
               schema:

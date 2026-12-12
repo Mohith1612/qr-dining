@@ -155,10 +155,10 @@ Payment initiation follows this sequence:
 
 The escalation worker never settles or cancels money. It emits metrics, logs,
 session events, WebSocket events, and audit records, leaving recovery to staff
-settle/cancel and force-close routes (`backend/internal/worker/worker.go:288-310,355-417`).
+settle/cancel and force-close routes (`backend/internal/worker/worker.go:301-319,446-509`).
 The billing reconciliation worker is likewise read-only with respect to money;
 it compares snapshot-to-orders and collected-to-snapshot, writing only metrics
-and audit evidence (`backend/internal/worker/worker.go:132-177,319-353`,
+and audit evidence (`backend/internal/worker/worker.go:143-185,330-360`,
 `backend/sql/queries/payments.sql:123-258`).
 
 ## Realtime
@@ -176,20 +176,29 @@ subscriber; slow consumers are evicted, and the subscriber reconnects with
 bounded exponential backoff (`backend/internal/websocket/hub.go:21-34,88-127,158-219`).
 Clients reconcile after reconnect through the snapshot endpoint. A snapshot is
 authoritative when the client has no sequence basis or replay begins after a gap;
-terminal sessions remain readable for 60 minutes
-(`backend/internal/services/session.go:651-681,739-779`). See
+the snapshot service keeps terminal sessions readable for 60 minutes after
+`closed_at` (`backend/internal/services/session.go:670-705,775-779`). Closing a
+session revokes guest credentials, so a guest's own snapshot and session reads
+answer 401 `credential_revoked` (`backend/internal/handlers/guest_auth.go:96-113`);
+the guest authenticates before either read (`backend/internal/handlers/snapshot.go:37`,
+`backend/internal/handlers/session.go:103`). The 60-minute snapshot and the 410
+`SESSION_ENDED` (`backend/internal/handlers/snapshot.go:52-55`) are reachable only
+with the legacy rollback mode `AUTH_GUEST_CREDENTIALS_REQUIRED=false` and no
+bearer (`backend/internal/handlers/guest_auth.go:43-64`), by direct service calls,
+or by a request authenticated just before a concurrent close. Staff tokens get
+no bypass on these guest routes. The session-row read has no expiry window. See
 [reference/websocket-events.md](reference/websocket-events.md) for the emitted
 event catalog.
 
 ## Background workers
 
-Startup launches seven loops: stale-session cleaner, 15-minute expiry warner,
+Startup launches eight loops: stale-session cleaner, 15-minute expiry warner,
 presence-expiry hook, session/table reconciler, reactivation pipeline,
-payment-pending escalation, and billing reconciliation
-(`backend/cmd/server/main.go:95-105`). Each loop uses a Redis `SETNX` lock and is
-panic-isolated (`backend/internal/worker/worker.go:645-670`). The presence-expiry
+payment-pending escalation, billing reconciliation, and idempotency-key reaper
+(`backend/cmd/server/main.go:95-106`). Each loop uses a Redis `SETNX` lock and is
+panic-isolated (`backend/internal/worker/worker.go:740-764`). The presence-expiry
 loop currently logs a tick but publishes no departure notification
-(`backend/internal/worker/worker.go:233-251`).
+(`backend/internal/worker/worker.go:244-263`).
 
 Worker intervals and lifecycle thresholds come from configuration, including
 three-minute host absence, five-minute idle grace, five-minute reactivation, and

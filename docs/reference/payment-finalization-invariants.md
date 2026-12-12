@@ -32,10 +32,9 @@ comments reference its narrow concurrency contract.
    `backend/sql/queries/payments.sql:100-105`).
 7. **Machines do not repair money.** Payment escalation and billing reconciliation
    are observation-only for financial/session state
-   (`backend/internal/worker/worker.go:288-310,319-353`). Staff use settle,
+   (`backend/internal/worker/worker.go:301-319,330-360,446-509`). Staff use settle,
    cancel, or force-close (`backend/internal/server/server.go:386-399`).
 
-Known adjacent defect: payment and order idempotency rows record expiry, but lookup
-ignores it and no reaper query exists
-(`backend/internal/repository/idempotency.go:18-35`,
-`backend/sql/queries/idempotency.sql:1-26`).
+Idempotency rows record expiry: lookup ignores expired rows and a worker reaps them
+(`backend/sql/queries/idempotency.sql:31-38,63-70`;
+`backend/internal/worker/worker.go:387-443`).
