@@ -44,15 +44,15 @@ The driver cycled 8 workers, 16 workers and 10 minutes idle. Each simulated tabl
 | 16 workers | 24 | 39,161 | 255 | 22 ms |
 | Idle | remaining | 0 | 0 | — |
 
-Across the run there were 89,474 requests, 323 failures, no driver 5xx or 429, and readiness returned 200 in every sample. Mean p95 was 18 ms; p99 was mostly 20–45 ms. The soak driver's measurement attributes all 323 failures to `POST /sessions` returning 409 `SESSION_ALREADY_ACTIVE` after the harness killed a driver mid-session. The driver's measurements also recorded about 13,000 sessions started, 12,349 verified closed, 405,000 websocket events, about 36,000 drops, 13,000 reconnects and no failed dials.
+Across the run there were 89,474 requests, 323 failures, no driver 5xx or 429, and readiness returned 200 in every sample. The soak driver's measurements recorded a mean p95 of 18 ms and p99 mostly 20–45 ms. The soak driver's measurement attributes all 323 failures to `POST /sessions` returning 409 `SESSION_ALREADY_ACTIVE` after the harness killed a driver mid-session. The driver's measurements also recorded about 13,000 sessions started, 12,349 verified closed, 405,000 websocket events, about 36,000 drops, 13,000 reconnects and no failed dials.
 
 App CPU peaked at 4.2% and memory at 30 MB; Postgres memory peaked at 346 MB with at most 8 connections and a 91 MB database at the end. Redis used 1.6 MB. Whole-VM MemAvailable stayed above 9.5 GB. Load1 reached 3.04 then 4.24, triggering the guard and stopping the controller at 01:57 UTC. Another tenant is an inferred cause, not a confirmed one.
 
 ## Backup, restore and deployment probes
 
-A local backup under 16-worker load completed successfully, was 1.97 MB, and matched its manifest checksum. The soak driver's measurements of a scratch restore recorded 694 sessions, 993 orders, 618 payments, schema version 40 with dirty=false, and a rejected audit-log update. A production-style restore against the rehearsal database succeeded, preserved those checks, and the restarted app became ready. The backup files appeared root-owned to the operator and the backup path had a duplicated directory component; this cosmetic observation was not filed.
+A local backup under 16-worker load completed successfully; the soak driver's measurements recorded a size of 1.97 MB and a matching manifest checksum. The soak driver's measurements of a scratch restore recorded 694 sessions, 993 orders, 618 payments, schema version 40 with dirty=false, and a rejected audit-log update. A production-style restore against the rehearsal database succeeded, with schema version 40 and dirty=false, and the restarted app became ready. The soak driver's measurements recorded the same counts and rejected audit-log update. The backup files appeared root-owned to the operator and the backup path had a duplicated directory component; this cosmetic observation was not filed.
 
-Migration preflight reported version 40 up to date. Manual recreation on `sha-c211287` became healthy in 5.7 seconds (driver measurement). Rollback and forward swaps were healthy; the probe saw two 502 responses across the two swaps, with the remaining 88 responses 200. This was a single replica.
+The soak driver's measurement recorded migration preflight reporting version 40 up to date. Manual recreation on `sha-c211287` became healthy in 5.7 seconds (driver measurement). Rollback and forward swaps were healthy; the probe saw two 502 responses across the two swaps, with the remaining 88 responses 200. This was a single replica.
 
 ## Lifecycle timer checks
 
