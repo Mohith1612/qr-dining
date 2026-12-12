@@ -53,7 +53,7 @@ remove. Holds.** A partial unique index permits at most one cart with
 `participant_id IS NULL` per session
 (`backend/migrations/000027_shared_session_cart.up.sql:1-10`). Cart mutations use
 that shared cart and do not impose a host check
-(`backend/internal/services/cart.go:60-110,114-150`).
+(`backend/internal/services/cart.go:60-118,121-158`).
 
 **C2 — only the host turns the cart into an order. Holds.**
 (`backend/internal/services/order.go:95-108`)
@@ -67,8 +67,21 @@ non-cancelled order in the session (`backend/internal/services/payment.go:849-88
 **C4 — cart and order mutations are frozen while payment is pending. Holds.**
 The shared status predicate defines `payment_pending` as frozen
 (`backend/internal/domain/statemachine.go:43-47`); cart and order services apply
-it before mutation (`backend/internal/services/cart.go:60-72,114-124`,
+it before mutation (`backend/internal/services/cart.go:60-72,121-131`,
 `backend/internal/services/order.go:70-80`).
+
+**C5 — a cart line holds only a menu item of the session's own branch. Holds.**
+`AddItem` compares the loaded item's `branch_id` with the session's and returns
+`ErrMenuItemNotFound` on a mismatch, before availability, modifiers or any write
+(`backend/internal/services/cart.go:79-85`), so a menu item of another
+organization or of a sibling branch gets the same `404 MENU_ITEM_NOT_FOUND`
+(`backend/internal/handlers/cart.go:99-100`) as a missing id, with no cart line,
+`CART_UPDATED` event or event-log row. Modifiers must belong to the validated item
+(`backend/internal/services/cart.go:160-208`). The order path applies the same
+rule (`backend/internal/services/order.go:199-208`). Carts that held a foreign
+item before this check are not repaired. Tests:
+`backend/internal/services/cart_integration_test.go:212,345`,
+`backend/internal/handlers/cart_tenant_integration_test.go:130,191,240`.
 
 ## Payment
 

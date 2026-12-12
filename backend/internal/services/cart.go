@@ -76,6 +76,13 @@ func (s *CartService) AddItem(ctx context.Context, req AddItemRequest) (sqlc.Car
 	if err != nil {
 		return sqlc.CartItem{}, err
 	}
+	// A menu item is only addable to a session of the branch that owns it.
+	// Report a foreign item exactly like a missing one so a guest cannot probe
+	// another tenant's menu, and reject before availability, modifiers or any
+	// write.
+	if menuItem.BranchID != sess.BranchID {
+		return sqlc.CartItem{}, domain.ErrMenuItemNotFound
+	}
 	if !menuItem.IsAvailable {
 		return sqlc.CartItem{}, domain.ErrMenuItemUnavailable
 	}
