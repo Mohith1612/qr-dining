@@ -38,6 +38,9 @@ Note that `docker-build` has **no `needs:`**, so a tag in GHCR proves a build
 succeeded, not that the release did. See
 [why a CI gate exists](#step-2-why-a-ci-gate-exists-at-all-given-branch-protection).
 
+The overnight rehearsal used a separate stack at `/data/qr-soak` with a different
+layout. Its measurements and limits are in [SOAK.md](SOAK.md).
+
 ### Deploying by hand (break-glass only)
 
 **The supported path is [Automatic deployment](#automatic-deployment).** Merging
@@ -69,6 +72,13 @@ the app environment, and expects the external `proxy` network to exist
 the database, Redis, guest, MFA, CORS, rollout, upload, telemetry, and worker
 settings (`deploy/vm/.env.production.example:19-120`). Replace every placeholder;
 do not deploy that file verbatim.
+
+Before the first service, set `RATE_LIMIT_RPM` in `/opt/qr-dining/.env` to at
+least 60 per table seated at once; see [soak sizing](SOAK.md#rate-limit-sizing).
+The default is 60 per client IP, shared by guests and staff tablets on venue
+Wi-Fi (`backend/internal/config/config.go:172`, `backend/internal/server/server.go:202`,
+`backend/internal/server/server.go:390`). Ten guests reaching the cart can use
+that allowance. The code default remains under discussion in #53.
 
 The application exposes liveness, dependency readiness, and Prometheus metrics
 as `/health`, `/readyz`, and `/metrics`
