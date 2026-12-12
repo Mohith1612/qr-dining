@@ -1640,6 +1640,7 @@ paths:
         Creates a session for a table and inserts the caller as the **host** participant.
         Returns the guest credential (`guest_access_token`) used as the `GuestBearer` token on all
         subsequent session calls. No auth required to call this endpoint.
+        Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
       tags: [Sessions]
       requestBody:
         required: true
@@ -1656,9 +1657,12 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 50
+                  description: Control characters are rejected.
                   example: Alice
                 device_fingerprint:
                   type: string
+                  maxLength: 128
+                  description: Control characters are rejected.
                 phone_e164:
                   type: string
                   description: Optional E.164 phone; invalid values → 400 INVALID_PHONE
@@ -1776,6 +1780,7 @@ paths:
   /sessions/{id}/join:
     post:
       summary: Join an existing session as a new participant
+      description: Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
       tags: [Sessions]
       parameters:
         - name: id
@@ -1796,8 +1801,11 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 50
+                  description: Control characters are rejected.
                 device_fingerprint:
                   type: string
+                  maxLength: 128
+                  description: Control characters are rejected.
                 phone_e164:
                   type: string
                   description: Optional E.164 phone; invalid values → 400 INVALID_PHONE
@@ -2093,6 +2101,7 @@ paths:
   /sessions/{id}/cart/items:
     post:
       summary: Add item to cart
+      description: Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
       tags: [Cart]
       security:
         - GuestBearer: []
@@ -2121,10 +2130,13 @@ paths:
                   maximum: 99
                 modifier_ids:
                   type: array
+                  maxItems: 20
                   items:
                     type: integer
                 note:
                   type: string
+                  maxLength: 280
+                  description: Control characters other than newline, carriage return and tab are rejected.
       responses:
         "201":
           description: Item added to cart
@@ -2198,6 +2210,7 @@ paths:
         Places a new order for the session. **Host-gated** server-side — only the session host may
         submit (an absent host is reassigned on-demand). Idempotent: a repeated `idempotency_key`
         returns the original order with HTTP 201. Rate limited to 12/min per session.
+        Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
       tags: [Orders]
       security:
         - GuestBearer: []
@@ -2219,16 +2232,18 @@ paths:
                 derived from the session and authenticated guest; the handler rejects either
                 field when supplied by a client.
               x-go-source:
-                - backend/internal/handlers/order.go:35-41
-                - backend/internal/handlers/order.go:68-71
+                - backend/internal/handlers/order.go:37-43
+                - backend/internal/handlers/order.go:86-89
               required: [idempotency_key, items]
               properties:
                 idempotency_key:
                   type: string
-                  description: Client-generated unique key; repeat submissions return the original order
+                  maxLength: 128
+                  description: Client-generated unique key; repeat submissions return the original order. Control characters are rejected.
                 items:
                   type: array
                   minItems: 1
+                  maxItems: 50
                   items:
                     type: object
                     required: [menu_item_id, quantity]
@@ -2239,10 +2254,13 @@ paths:
                         type: integer
                       modifier_ids:
                         type: array
+                        maxItems: 20
                         items:
                           type: integer
                       note:
                         type: string
+                        maxLength: 280
+                        description: Control characters other than newline, carriage return and tab are rejected.
       responses:
         "201":
           description: Order placed (or idempotent replay)

@@ -18,6 +18,7 @@ import (
 	"github.com/Mohith1612/qr-dining/internal/repository"
 	"github.com/Mohith1612/qr-dining/internal/services"
 	"github.com/Mohith1612/qr-dining/internal/storage"
+	"github.com/Mohith1612/qr-dining/internal/validation"
 	ws "github.com/Mohith1612/qr-dining/internal/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -199,6 +200,7 @@ func New(
 	// Public API — rate limited.
 	api := r.Group("/")
 	api.Use(middleware.RateLimit(rateLimiter, cfg.Server.RateLimitRPM))
+	api.Use(middleware.PublicBodyLimit(validation.MaxPublicBodyBytes))
 
 	// Session lifecycle
 	api.POST("/sessions", sessionH.Create)
