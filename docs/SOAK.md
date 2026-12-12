@@ -34,7 +34,9 @@ Stop load from that directory with `touch STOP`, `kill $(pgrep -f '^/bin/bash ./
 
 ## Images and load
 
-The first run had load from 2026-12-11 19:08 to 2026-12-12 01:57 UTC. Its 87 five-minute samples continued through 02:17 UTC, including four idle samples after load stopped. Seed, smoke and initial load used `sha-f175e99`; a redeploy and rollback probe moved `sha-f175e99` → `sha-c211287` → `sha-f175e99` → `sha-c211287`. Subsequent load used `sha-c211287`. A short soak on the newest image was in progress at the time of writing.
+The first run had load from 2026-12-11 19:08 to 2026-12-12 01:57 UTC. Its 87 five-minute samples continued through 02:17 UTC, including four idle samples after load stopped. Seed, smoke and initial load used `sha-f175e99`; a redeploy and rollback probe moved `sha-f175e99` → `sha-c211287` → `sha-f175e99` → `sha-c211287`. Subsequent load used `sha-c211287`.
+
+A second, short soak ran on the newest image, `sha-325587f` (revision `325587f6`), from 02:19 to 03:06 UTC on 2026-12-12: 25 minutes at 8 workers, then 20 minutes at 16 workers, with the driver stopped gracefully at the end. Pre-flight `/app/migrate pending` exited 0 (version 40, nothing pending) and the app recreation was healthy in under 60 seconds. Over its 9 five-minute samples the driver sent 10,950 requests with 0 failed and a worst p95 of 22 ms. Readiness returned 200 in every sample, the app logged 0 error-level lines and no HTTP 500 appeared in the 50 minutes. Load1 peaked at 0.56 and app memory was 16 MB. The stack was left running on `sha-325587f`. Backup and restore were not repeated on this image, and no rollback was needed.
 
 The driver cycled 8 workers, 16 workers and 10 minutes idle. Each simulated table scanned, joined, used websockets, ordered, followed staff fulfillment and paid cash. Worker 0 used the public URL; the others used the Docker network with distinct forwarded addresses per device.
 
@@ -62,6 +64,8 @@ The soak driver's measurements showed host transfer after 180 seconds, idle tran
 
 The following issues were found during the rehearsal and are closed: #40 closed-session snapshot contract mismatch; #41 active-sessions gauge never set; #42 duplicate log level; #45 NUL input causing 500; #46 cross-restaurant cart item accepted; #47 unbounded input sizes. #53 remains open for the rate-limit default.
 
+The second soak re-checked four of the six fixes by hand on `sha-325587f`: a NUL in `display_name` now returns 400 (#45); a menu item from another branch in the cart now returns 404 (#46); an oversized note (100k, body cap 65,536 bytes), an idempotency key over 128 characters and 501 order lines each return 400 (#47); and `active_sessions_total` reads 3 with sessions live (#41). Two were not re-checked as fixed. For #40, a closed session's guest still gets 401 `credential_revoked`; that behaviour is unchanged and is the documented contract (`docs/ARCHITECTURE.md:182`). #42, the duplicate `level` key on the settlement-stalled log line, was not triggered again.
+
 ## Rate limit sizing
 
 `RATE_LIMIT_RPM` defaults to 60 requests per minute per client IP (`backend/internal/config/config.go:172`, `backend/internal/middleware/ratelimit.go:71`). Guest, staff and platform routes use the same per-IP bucket (`backend/internal/server/server.go:202`, `backend/internal/server/server.go:292`, `backend/internal/server/server.go:390`, `backend/internal/redis/ratelimit.go:33-37`). Guests and staff tablets behind venue Wi-Fi therefore share it. The driver measured roughly 60 requests for ten guests reaching the cart.
@@ -73,7 +77,7 @@ Before the first service, set `RATE_LIMIT_RPM` in `/opt/qr-dining/.env`, which t
 - Real payment provider or webhooks, R2 uploads, platform admin and MFA, loyalty and promotions, menu edits mid-session, staff logout revocation, PIN reset, and tenant suspension.
 - Redis or Postgres restart under load, multiple replicas, nginx in front of the app, shared-NAT load at the default limit, or `AUTH_RATE_LIMIT_RPM` at shift start.
 - The automatic deploy agent and its cron, CI gate and Telegram path; a migration-bearing deploy; or a failing-health rollback.
-- More than 16 concurrent tables, runs beyond 6.8 hours, or the planned 08:30 IST end: the load guard stopped the first run early. The short newer-image soak was still in progress at writing.
+- More than 16 concurrent tables, runs beyond 6.8 hours, or the planned 08:30 IST end: the load guard stopped the first run early, and the second soak lasted 45 minutes of load.
 
 ## Evidence
 
