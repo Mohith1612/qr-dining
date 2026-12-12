@@ -46,7 +46,7 @@ The driver cycled 8 workers, 16 workers and 10 minutes idle. Each simulated tabl
 
 Across the run there were 89,474 requests, 323 failures, no driver 5xx or 429, and readiness returned 200 in every sample. The soak driver's measurements recorded a mean p95 of 18 ms and p99 mostly 20–45 ms. The soak driver's measurement attributes all 323 failures to `POST /sessions` returning 409 `SESSION_ALREADY_ACTIVE` after the harness killed a driver mid-session. The driver's measurements also recorded about 13,000 sessions started, 12,349 verified closed, 405,000 websocket events, about 36,000 drops, 13,000 reconnects and no failed dials.
 
-App CPU peaked at 4.2% and memory at 30 MB; Postgres memory peaked at 346 MB with at most 8 connections and a 91 MB database at the end. Redis used 1.6 MB. Whole-VM MemAvailable stayed above 9.5 GB. Load1 reached 3.04 then 4.24, triggering the guard and stopping the controller at 01:57 UTC. Another tenant is an inferred cause, not a confirmed one.
+App CPU peaked at 4.2% and memory at 30 MB; Postgres memory peaked at 346 MB including page cache, with at most 8 connections and a 91 MB database at the end. Redis used 1.6 MB. Whole-VM MemAvailable stayed above 9.5 GB. Load1 reached 3.04 then 4.24, triggering the guard and stopping the controller at 01:57 UTC. Another tenant is an inferred cause, not a confirmed one.
 
 ## Backup, restore and deployment probes
 
