@@ -157,7 +157,8 @@ endpoint.
 
 *Current-behaviour clarification (2026-12-12).* Closing a session revokes the guests'
 credentials, so with guest credentials required (the default) a closed session's guest
-gets 401 `credential_revoked` on the snapshot and session reads and does not reach the
+gets 401 `credential_revoked` (for a previously issued, otherwise-valid credential; an
+expired or malformed one gets an ordinary 401) on the snapshot and session reads and does not reach the
 60-minute window or the 410 `SESSION_ENDED`
 (`backend/internal/handlers/guest_auth.go:96-113`). Over HTTP the window is reachable only in the
 legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`, no bearer;

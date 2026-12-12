@@ -15,8 +15,10 @@ Last verified against code: 2026-09-13.
    authoritative (`backend/internal/services/session.go:759-779`).
 5. **Terminal guest credentials are revoked; terminal service reads are bounded.**
    Closing a session revokes guest credentials, so a guest's snapshot and session
-   reads answer 401 `credential_revoked`
-   (`backend/internal/handlers/guest_auth.go:96-113`). The snapshot service
+   reads answer 401 `credential_revoked` when the guest presents a previously
+   issued, otherwise-valid credential (`backend/internal/handlers/guest_auth.go:96-113`);
+   an expired or malformed one fails earlier with an ordinary 401
+   (`backend/internal/handlers/guest_auth.go:70-78`). The snapshot service
    returns a closed, abandoned, or expired session read-only for 60 minutes after
    `closed_at`, then the terminal-read expiry error, which the handler maps to 410
    (`backend/internal/services/session.go:670-705,775-779`;

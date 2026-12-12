@@ -303,7 +303,8 @@ export interface paths {
          *     Closing a session revokes the guests' credentials in the same transaction. With guest
          *     credentials required (the default), a returning guest who presents their own credential
          *     after the close gets `401` with code `UNAUTHORIZED` and reason `credential_revoked`
-         *     before the session is read. A request with no bearer token is rejected the same way
+         *     before the session is read, provided the credential was issued earlier and is otherwise
+         *     valid (an expired or malformed one gets an ordinary `401` without that reason). A request with no bearer token is rejected the same way
          *     (`401`) unless the legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`) is on.
          *     A staff token is not accepted on this route. This read has no time limit of its own.
          */
@@ -731,8 +732,9 @@ export interface paths {
          *     `snapshot_authoritative` is true. The shared cart is fetched separately.
          *
          *     After a session closes, the guests' credentials are revoked, so a guest presenting their
-         *     own credential gets `401` with code `UNAUTHORIZED` and reason `credential_revoked`
-         *     (the request never reaches the snapshot read). The 60-minute read-only snapshot
+         *     own previously issued, otherwise-valid credential gets `401` with code `UNAUTHORIZED` and
+         *     reason `credential_revoked` (the request never reaches the snapshot read; an expired or
+         *     malformed credential gets an ordinary `401` without that reason). The 60-minute read-only snapshot
          *     (`session_ended: true`, then `410` `SESSION_ENDED`) is therefore not reachable by that
          *     guest. Over HTTP it is reachable only (a) with the legacy rollback mode
          *     `AUTH_GUEST_CREDENTIALS_REQUIRED=false` and no bearer token, or (b) by a request that

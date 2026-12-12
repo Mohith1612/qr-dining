@@ -35,7 +35,9 @@ The snapshot service returns a terminal session marked `session_ended` for up to
 returns the terminal-read expiry error, which the snapshot handler maps to 410
 `SESSION_ENDED` (`backend/internal/services/session.go:670-705,775-779`;
 `backend/internal/handlers/snapshot.go:52-55`). Close revokes guest credentials, so
-a closed session's guest gets 401 `credential_revoked` on both reads and does not
+a closed session's guest, presenting a previously issued otherwise-valid credential,
+gets 401 `credential_revoked` on both reads (an expired or malformed one gets an
+ordinary 401) and does not
 reach that window (`backend/internal/handlers/guest_auth.go:96-113`). Over HTTP the
 window is reachable by the legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`,
 no bearer: `backend/internal/handlers/guest_auth.go:43-64`) and by a request

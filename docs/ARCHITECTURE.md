@@ -179,7 +179,9 @@ authoritative when the client has no sequence basis or replay begins after a gap
 the snapshot service keeps terminal sessions readable for 60 minutes after
 `closed_at` (`backend/internal/services/session.go:670-705,775-779`). Closing a
 session revokes guest credentials, so a guest's own snapshot and session reads
-answer 401 `credential_revoked` (`backend/internal/handlers/guest_auth.go:96-113`);
+answer 401 `credential_revoked` when the credential was issued earlier and is otherwise
+valid (`backend/internal/handlers/guest_auth.go:96-113`; an expired or malformed one
+gets an ordinary 401, `guest_auth.go:70-78`);
 the guest authenticates before either read (`backend/internal/handlers/snapshot.go:37`,
 `backend/internal/handlers/session.go:103`). The 60-minute snapshot and the 410
 `SESSION_ENDED` (`backend/internal/handlers/snapshot.go:52-55`) are reachable only
