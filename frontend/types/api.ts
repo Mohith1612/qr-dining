@@ -207,6 +207,7 @@ export interface paths {
          * @description Creates a session for a table and inserts the caller as the **host** participant.
          *     Returns the guest credential (`guest_access_token`) used as the `GuestBearer` token on all
          *     subsequent session calls. No auth required to call this endpoint.
+         *     Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
          */
         post: {
             parameters: {
@@ -226,8 +227,12 @@ export interface paths {
                     "application/json": {
                         /** @example 1 */
                         table_id: number;
-                        /** @example Alice */
+                        /**
+                         * @description Control characters are rejected.
+                         * @example Alice
+                         */
                         display_name: string;
+                        /** @description Control characters are rejected. */
                         device_fingerprint?: string;
                         /** @description Optional E.164 phone; invalid values → 400 INVALID_PHONE */
                         phone_e164?: string;
@@ -389,7 +394,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Join an existing session as a new participant */
+        /**
+         * Join an existing session as a new participant
+         * @description Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -407,7 +415,9 @@ export interface paths {
                      *     }
                      */
                     "application/json": {
+                        /** @description Control characters are rejected. */
                         display_name: string;
+                        /** @description Control characters are rejected. */
                         device_fingerprint?: string;
                         /** @description Optional E.164 phone; invalid values → 400 INVALID_PHONE */
                         phone_e164?: string;
@@ -818,7 +828,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add item to cart */
+        /**
+         * Add item to cart
+         * @description Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -834,6 +847,7 @@ export interface paths {
                         menu_item_id: number;
                         quantity: number;
                         modifier_ids?: number[];
+                        /** @description Control characters other than newline, carriage return and tab are rejected. */
                         note?: string;
                     };
                 };
@@ -979,6 +993,7 @@ export interface paths {
          * @description Places a new order for the session. **Host-gated** server-side — only the session host may
          *     submit (an absent host is reassigned on-demand). Idempotent: a repeated `idempotency_key`
          *     returns the original order with HTTP 201. Rate limited to 12/min per session.
+         *     Request bodies over 65536 bytes are rejected with 400 VALIDATION_ERROR.
          */
         post: {
             parameters: {
@@ -992,12 +1007,13 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description Client-generated unique key; repeat submissions return the original order */
+                        /** @description Client-generated unique key; repeat submissions return the original order. Control characters are rejected. */
                         idempotency_key: string;
                         items: {
                             menu_item_id: number;
                             quantity: number;
                             modifier_ids?: number[];
+                            /** @description Control characters other than newline, carriage return and tab are rejected. */
                             note?: string;
                         }[];
                     };

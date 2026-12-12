@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/Mohith1612/qr-dining/internal/config"
+	"github.com/Mohith1612/qr-dining/internal/validation"
 
 	"github.com/gin-gonic/gin"
 )
@@ -56,6 +59,19 @@ func enforceBranchScopeFromBody(c *gin.Context, requestBranchID, derivedBranchID
 	}
 	if handlerMetrics != nil && handlerMetrics.LegacyIdentityUsageTotal != nil {
 		handlerMetrics.LegacyIdentityUsageTotal.WithLabelValues("body_branch_id", endpointClass).Inc()
+	}
+	return true
+}
+
+func bindJSON(c *gin.Context, dst any) bool {
+	if err := c.ShouldBindJSON(dst); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			respondValidationError(c, fmt.Sprintf("request body must not exceed %d bytes", validation.MaxPublicBodyBytes))
+		} else {
+			respondValidationError(c, err.Error())
+		}
+		return false
 	}
 	return true
 }

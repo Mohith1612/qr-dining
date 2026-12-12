@@ -791,6 +791,7 @@ export default function MenuPage({ params }: Props) {
             <div>
               <span className="eyebrow" style={{ display: "block", marginBottom: 8 }}>Special note</span>
               <textarea
+                maxLength={280}
                 value={sheet.note}
                 onChange={(e) => setSheet((s) => s ? { ...s, note: e.target.value } : s)}
                 placeholder="e.g. No onions, extra spicy…"

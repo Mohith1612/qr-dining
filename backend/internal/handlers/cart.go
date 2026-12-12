@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/Mohith1612/qr-dining/internal/observability"
 	"github.com/Mohith1612/qr-dining/internal/repository"
 	"github.com/Mohith1612/qr-dining/internal/services"
+	"github.com/Mohith1612/qr-dining/internal/validation"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -81,8 +83,16 @@ func (h *CartHandler) AddItem(c *gin.Context) {
 	}
 
 	var req addCartItemRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindJSON(c, &req) {
+		return
+	}
+
+	if err := validation.Note("note", req.Note, validation.MaxNoteChars); err != nil {
 		respondValidationError(c, err.Error())
+		return
+	}
+	if len(req.ModifierIDs) > validation.MaxModifiersPerLine {
+		respondValidationError(c, fmt.Sprintf("each item may have at most %d modifiers", validation.MaxModifiersPerLine))
 		return
 	}
 

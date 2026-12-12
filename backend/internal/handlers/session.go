@@ -17,6 +17,7 @@ import (
 	redisPkg "github.com/Mohith1612/qr-dining/internal/redis"
 	"github.com/Mohith1612/qr-dining/internal/repository"
 	"github.com/Mohith1612/qr-dining/internal/services"
+	"github.com/Mohith1612/qr-dining/internal/validation"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -45,9 +46,21 @@ type createSessionRequest struct {
 
 func (h *SessionHandler) Create(c *gin.Context) {
 	var req createSessionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
+	}
+
+	for _, field := range []struct {
+		name, value string
+		max         int
+	}{
+		{"display_name", req.DisplayName, validation.MaxDisplayNameChars},
+		{"device_fingerprint", req.DeviceFingerprint, validation.MaxDeviceFingerprintChars},
+	} {
+		if err := validation.Text(field.name, field.value, field.max); err != nil {
+			respondValidationError(c, err.Error())
+			return
+		}
 	}
 
 	result, err := h.svc.CreateSession(c.Request.Context(), req.TableID, req.DisplayName, req.DeviceFingerprint, req.PhoneE164)
@@ -250,9 +263,21 @@ func (h *SessionHandler) Join(c *gin.Context) {
 	}
 
 	var req joinSessionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
+	}
+
+	for _, field := range []struct {
+		name, value string
+		max         int
+	}{
+		{"display_name", req.DisplayName, validation.MaxDisplayNameChars},
+		{"device_fingerprint", req.DeviceFingerprint, validation.MaxDeviceFingerprintChars},
+	} {
+		if err := validation.Text(field.name, field.value, field.max); err != nil {
+			respondValidationError(c, err.Error())
+			return
+		}
 	}
 
 	participant, err := h.svc.JoinSession(c.Request.Context(), id, req.DisplayName, req.DeviceFingerprint, req.PhoneE164)

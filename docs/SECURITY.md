@@ -11,6 +11,9 @@ another (`backend/internal/handlers/guest_auth.go:25-32`,
 
 ## Guest participant
 
+Guest input bounds limit names to 50 characters, fingerprints and idempotency keys to 128, notes to 280, orders to 50 lines, and modifiers to 20 per line (`backend/internal/validation/guest.go:9`). Control characters are rejected except newline, carriage return and tab in notes (`backend/internal/validation/guest.go:21`). Public request bodies are capped at 65536 bytes (`backend/internal/server/server.go:203`), including payment webhooks; check provider payload sizes before adding a real provider. Carts with more than 50 lines cannot be ordered and need a follow-up.
+
+
 Create and join return an HMAC-SHA-256 guest access token whose claims bind the
 participant to session, branch, table, organization, role, credential version,
 audience, expiry, and a random token ID

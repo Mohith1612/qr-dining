@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/Mohith1612/qr-dining/internal/observability"
 	"github.com/Mohith1612/qr-dining/internal/repository"
 	"github.com/Mohith1612/qr-dining/internal/services"
+	"github.com/Mohith1612/qr-dining/internal/validation"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -48,14 +50,30 @@ func (h *OrderHandler) PlaceOrder(c *gin.Context) {
 	}
 
 	var req placeOrderRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := validation.Text("idempotency_key", req.IdempotencyKey, validation.MaxIdempotencyKeyChars); err != nil {
 		respondValidationError(c, err.Error())
 		return
 	}
+	if len(req.Items) > validation.MaxOrderItems {
+		respondValidationError(c, fmt.Sprintf("an order may contain at most %d items", validation.MaxOrderItems))
+		return
+	}
+
 	// Per-item validation: the `min=1` binding tag only checks array length, not
 	// individual quantities. A zero/negative quantity would otherwise hit the
 	// order_items CHECK (quantity > 0) and surface as a 500.
 	for _, item := range req.Items {
+		if err := validation.Note("note", item.Note, validation.MaxNoteChars); err != nil {
+			respondValidationError(c, err.Error())
+			return
+		}
+		if len(item.ModifierIDs) > validation.MaxModifiersPerLine {
+			respondValidationError(c, fmt.Sprintf("each item may have at most %d modifiers", validation.MaxModifiersPerLine))
+			return
+		}
 		if item.MenuItemID <= 0 {
 			respondValidationError(c, "each item requires a valid menu_item_id")
 			return
