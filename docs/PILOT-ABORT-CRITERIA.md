@@ -426,6 +426,8 @@ Nothing in this document works if these are not true. Check them, do not assume 
       cheapest proof that the backup and restore path still behaves as this document assumes.
 - [ ] **The rollback target tag is known**, and whether it spans a migration is known.
 - [ ] `QRD_FREEZE_WINDOW` is set to service hours, and `grep QRD_FREEZE_WINDOW /opt/qr-dining/deploy.env` shows it. `QRD_NOW_HHMM=<a service time> deploy.sh --auto --dry-run` says held only while a new commit is waiting (otherwise it prints "already deployed"); re-run it when the next commit is waiting.
+- [ ] **`RATE_LIMIT_RPM` is set in `/opt/qr-dining/.env`** to at least 60 per table seated at once; verify with `grep RATE_LIMIT_RPM /opt/qr-dining/.env`. Guests and staff on one Wi-Fi address share the default 60 per-IP allowance; 429 responses can prevent a table ordering. See [soak sizing](SOAK.md#rate-limit-sizing).
+- [ ] **Read what the rehearsal did not exercise** in [SOAK.md](SOAK.md#not-exercised). Its figures cover one night on a shared VM, not this host.
 - [ ] The restaurant manager knows they can call FALLBACK unilaterally, and how.
 - [ ] The kitchen has a paper ticket process and has used it once in a dry run.
 - [ ] Staff have practised: force-close a session, cancel a payment, read a bill total from the
