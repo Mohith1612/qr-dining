@@ -93,15 +93,41 @@ func TestGuestInputLimits(t *testing.T) {
 		call(endpoint+"/cart/items", gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "note": strings.Repeat("a", 280)}, 201)
 	})
 	item := gin.H{"menu_item_id": f.a.itemID, "quantity": 1}
+	t.Run("create device fingerprint", func(t *testing.T) {
+		table := f.newTable(t, f.a)
+		n := count("sessions")
+		for _, fp := range []string{"a\x00b", strings.Repeat("a", 129)} {
+			call("/sessions", gin.H{"table_id": table, "display_name": "x", "device_fingerprint": fp}, 400)
+		}
+		if count("sessions") != n {
+			t.Fatal("session written")
+		}
+		call("/sessions", gin.H{"table_id": table, "display_name": "x", "device_fingerprint": strings.Repeat("a", 128)}, 201)
+	})
 	t.Run("order key", func(t *testing.T) {
-		n := count("orders")
+		n, k := count("orders"), count("idempotency_keys")
 		for _, key := range []string{"a\x00b", strings.Repeat("a", 129)} {
 			call(endpoint+"/orders", gin.H{"idempotency_key": key, "items": []any{item}}, 400)
 		}
-		if count("orders") != n {
-			t.Fatal("order written")
+		if count("orders") != n || count("idempotency_keys") != k {
+			t.Fatal("order or idempotency key written")
 		}
 		call(endpoint+"/orders", gin.H{"idempotency_key": strings.Repeat("a", 128), "items": []any{item}}, 201)
+		if count("orders") != n+1 {
+			t.Fatalf("orders = %d want %d", count("orders"), n+1)
+		}
+	})
+	t.Run("order line note", func(t *testing.T) {
+		n, k := count("orders"), count("idempotency_keys")
+		for i, note := range []string{"a\x00b", strings.Repeat("a", 281)} {
+			line := gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "note": note}
+			call(endpoint+"/orders", gin.H{"idempotency_key": fmt.Sprintf("line-note-bad-%d", i), "items": []any{line}}, 400)
+		}
+		if count("orders") != n || count("idempotency_keys") != k {
+			t.Fatal("order or idempotency key written")
+		}
+		line := gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "note": strings.Repeat("a", 280)}
+		call(endpoint+"/orders", gin.H{"idempotency_key": "line-note-ok", "items": []any{line}}, 201)
 	})
 	t.Run("order items", func(t *testing.T) {
 		items := make([]any, 51)
@@ -116,11 +142,30 @@ func TestGuestInputLimits(t *testing.T) {
 		call(endpoint+"/orders", gin.H{"idempotency_key": "at", "items": items[:50]}, 201)
 	})
 	t.Run("modifiers", func(t *testing.T) {
-		mods := make([]int, 21)
-		for i := range mods {
-			mods[i] = i + 1
+		ids := make([]int64, 21)
+		for i := range ids {
+			if err := f.pool.QueryRow(context.Background(),
+				"INSERT INTO item_modifiers (item_id, name, price_delta, single_select) VALUES ($1, $2, 0, false) RETURNING id",
+				f.a.itemID, fmt.Sprintf("mod-%d", i)).Scan(&ids[i]); err != nil {
+				t.Fatal(err)
+			}
 		}
-		call(endpoint+"/cart/items", gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "modifier_ids": mods}, 400)
-		call(endpoint+"/orders", gin.H{"idempotency_key": "mods", "items": []any{gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "modifier_ids": mods}}}, 400)
+		cartN := count("cart_items")
+		call(endpoint+"/cart/items", gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "modifier_ids": ids[:20]}, 201)
+		if count("cart_items") != cartN+1 {
+			t.Fatal("at-limit cart item not written")
+		}
+		call(endpoint+"/cart/items", gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "modifier_ids": ids}, 400)
+		if count("cart_items") != cartN+1 {
+			t.Fatal("cart item written for 21 modifiers")
+		}
+		n, k := count("orders"), count("idempotency_keys")
+		over := gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "modifier_ids": ids}
+		call(endpoint+"/orders", gin.H{"idempotency_key": "mods-over", "items": []any{over}}, 400)
+		if count("orders") != n || count("idempotency_keys") != k {
+			t.Fatal("order or idempotency key written")
+		}
+		at := gin.H{"menu_item_id": f.a.itemID, "quantity": 1, "modifier_ids": ids[:20]}
+		call(endpoint+"/orders", gin.H{"idempotency_key": "mods-at", "items": []any{at}}, 201)
 	})
 }
