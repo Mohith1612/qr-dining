@@ -159,11 +159,12 @@ endpoint.
 credentials, so with guest credentials required (the default) a closed session's guest
 gets 401 `credential_revoked` on the snapshot and session reads and does not reach the
 60-minute window or the 410 `SESSION_ENDED`
-(`backend/internal/handlers/guest_auth.go:96-113`). The window is reachable only in the
+(`backend/internal/handlers/guest_auth.go:96-113`). Over HTTP the window is reachable only in the
 legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`, no bearer;
-`backend/internal/handlers/guest_auth.go:43-64`), by direct service calls
-(`backend/internal/services/session.go:670-705`), or by a request authenticated just
-before a concurrent close. The paragraph above records the original decision.
+`backend/internal/handlers/guest_auth.go:43-64`) or by a request authenticated just
+before a concurrent close. A direct service call reads the window or receives the
+service error (`backend/internal/services/session.go:670-705`); only the HTTP
+handler maps that error to 410. The paragraph above records the original decision.
 
 **Rationale.** Org owners need a complete operational/compliance view of their own estate;
 the immutable audit log is the system of record. Bounding retention or hiding closed

@@ -184,8 +184,10 @@ the guest authenticates before either read (`backend/internal/handlers/snapshot.
 `backend/internal/handlers/session.go:103`). The 60-minute snapshot and the 410
 `SESSION_ENDED` (`backend/internal/handlers/snapshot.go:52-55`) are reachable only
 with the legacy rollback mode `AUTH_GUEST_CREDENTIALS_REQUIRED=false` and no
-bearer (`backend/internal/handlers/guest_auth.go:43-64`), by direct service calls,
-or by a request authenticated just before a concurrent close. Staff tokens get
+bearer (`backend/internal/handlers/guest_auth.go:43-64`) or by a request
+authenticated just before a concurrent close. A direct service call reads the
+window, or receives the service's terminal-read expiry error after it, with no HTTP
+involved; only the HTTP handler maps that error to 410. Staff tokens get
 no bypass on these guest routes. The session-row read has no expiry window. See
 [reference/websocket-events.md](reference/websocket-events.md) for the emitted
 event catalog.

@@ -22,8 +22,10 @@ Last verified against code: 2026-09-13.
    (`backend/internal/services/session.go:670-705,775-779`;
    `backend/internal/handlers/snapshot.go:52-55`). Only the legacy rollback mode
    (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`, no bearer;
-   `backend/internal/handlers/guest_auth.go:43-64`), direct service calls, or a
-   request authenticated just before a concurrent close reach that window over HTTP.
+   `backend/internal/handlers/guest_auth.go:43-64`) or a request authenticated just
+   before a concurrent close reach that window over HTTP. A direct service call
+   reads the window, or receives the service's terminal-read expiry error after it,
+   with no HTTP involved; only the HTTP handler maps that error to 410.
 6. **Realtime remains available during settlement.** WebSockets accept `active`
    and `payment_pending`, but not `awaiting_reactivation` or terminal states
    (`backend/internal/handlers/ws.go:94-107`).

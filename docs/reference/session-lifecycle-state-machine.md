@@ -36,9 +36,10 @@ returns the terminal-read expiry error, which the snapshot handler maps to 410
 `SESSION_ENDED` (`backend/internal/services/session.go:670-705,775-779`;
 `backend/internal/handlers/snapshot.go:52-55`). Close revokes guest credentials, so
 a closed session's guest gets 401 `credential_revoked` on both reads and does not
-reach that window (`backend/internal/handlers/guest_auth.go:96-113`). The window
-is reachable by the legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`,
-no bearer: `backend/internal/handlers/guest_auth.go:43-64`), by direct service
-calls, and by a request authenticated just before a concurrent close. The
+reach that window (`backend/internal/handlers/guest_auth.go:96-113`). Over HTTP the
+window is reachable by the legacy rollback mode (`AUTH_GUEST_CREDENTIALS_REQUIRED=false`,
+no bearer: `backend/internal/handlers/guest_auth.go:43-64`) and by a request
+authenticated just before a concurrent close; a direct service call reads the window
+or receives the service error, and only the HTTP handler maps it to 410. The
 session-row read (`backend/internal/services/session.go:199-202`) has no such
 expiry.

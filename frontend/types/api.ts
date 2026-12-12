@@ -734,10 +734,12 @@ export interface paths {
          *     own credential gets `401` with code `UNAUTHORIZED` and reason `credential_revoked`
          *     (the request never reaches the snapshot read). The 60-minute read-only snapshot
          *     (`session_ended: true`, then `410` `SESSION_ENDED`) is therefore not reachable by that
-         *     guest. It is reachable only (a) with the legacy rollback mode
-         *     `AUTH_GUEST_CREDENTIALS_REQUIRED=false` and no bearer token, (b) by direct service calls
-         *     inside the backend, or (c) by a request that authenticated just before a concurrent
-         *     close. A staff token is not accepted on this route. The window is measured from
+         *     guest. Over HTTP it is reachable only (a) with the legacy rollback mode
+         *     `AUTH_GUEST_CREDENTIALS_REQUIRED=false` and no bearer token, or (b) by a request that
+         *     authenticated just before a concurrent close. A direct service call inside the backend
+         *     reads the window, or receives the service's terminal-read expiry error after it; only
+         *     the HTTP handler maps that error to `410`. A staff token is not accepted on this route.
+         *     The window is measured from
          *     `closed_at` and a read exactly 60 minutes after close is still served.
          */
         get: {
