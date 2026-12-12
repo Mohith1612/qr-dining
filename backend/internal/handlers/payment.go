@@ -22,6 +22,7 @@ import (
 	"github.com/Mohith1612/qr-dining/internal/middleware"
 	"github.com/Mohith1612/qr-dining/internal/repository"
 	"github.com/Mohith1612/qr-dining/internal/services"
+	"github.com/Mohith1612/qr-dining/internal/validation"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -90,6 +91,11 @@ func (h *PaymentHandler) InitiatePayment(c *gin.Context) {
 
 	var req initiatePaymentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		respondValidationError(c, err.Error())
+		return
+	}
+
+	if err := validation.Text("idempotency_key", req.IdempotencyKey, validation.MaxIdempotencyKeyChars); err != nil {
 		respondValidationError(c, err.Error())
 		return
 	}
